@@ -57,7 +57,7 @@ try {
     '--remote=origin',
     '--push',
     '--description',
-    'QuantDeck · 股票与基金研究、策略回测、模拟交易、智能提醒和 AI 分析',
+    'QuantDeck · 股票与基金筛选、估值与风险对比、智能提醒和 AI 研究',
   ])
   const remote = read('ls-remote', 'origin', 'refs/heads/main').split(/\s+/)[0]
   if (remote !== read('rev-parse', 'HEAD')) throw Error('未能确认远端 main，请检查仓库。')

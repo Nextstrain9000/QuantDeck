@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  LayoutDashboard,
   ChartCandlestick,
-  Wallet,
+  GitCompareArrows,
   FlaskConical,
   Layers3,
   Sparkles,
@@ -20,20 +19,21 @@ import {
   Plus,
   RefreshCw,
   ArrowUpRight,
-  Activity,
+  Compass,
   Rss,
   KeyRound,
 } from 'lucide-react'
 import '@fontsource-variable/inter/index.css'
 import './style.css'
-import { Overview, Markets, Holdings, FeedList } from './Overview'
-import { Stock, Funds, Strategy, Jobs } from './Research'
+import './discovery.css'
+import { Discover, Compare } from './Discover'
+import { Markets, FeedList } from './Overview'
+import { Stock, Funds } from './Research'
 import { Alerts, Assistant, Dialogs, Settings } from './Tools'
-import { AppContext, Mode, Button, Icon, Empty, type Dialog, type Ctx } from './ui'
+import { AppContext, Button, Icon, Empty, type Dialog, type Ctx } from './ui'
 import {
   api,
   err,
-  portfolio,
   pct,
   fmt,
   presets,
@@ -44,15 +44,13 @@ import {
   type AI,
   type Bar,
   type TMsg,
-  type Portfolio,
 } from './data'
 const pages = [
-  { id: 'home', name: '投资概览', icon: LayoutDashboard, view: Overview, group: '工作台' },
-  { id: 'watch', name: '自选行情', icon: ChartCandlestick, view: Markets },
-  { id: 'holdings', name: '我的持仓', icon: Wallet, view: Holdings },
-  { id: 'strategy', name: '策略回测', icon: FlaskConical, view: Strategy, group: '量化研究' },
-  { id: 'jobs', name: '自动模拟', icon: Activity, view: Jobs },
-  { id: 'fund', name: '基金研究', icon: Layers3, view: Funds },
+  { id: 'home', name: '股票优选', icon: Compass, view: Discover, group: '发现机会' },
+  { id: 'funds', name: '基金优选', icon: Layers3, view: Discover },
+  { id: 'compare', name: '标的对比', icon: GitCompareArrows, view: Compare },
+  { id: 'watch', name: '自选行情', icon: ChartCandlestick, view: Markets, group: '投研工具' },
+  { id: 'fund', name: '基金查询', icon: FlaskConical, view: Funds },
   { id: 'ai', name: 'AI 投研助手', icon: Sparkles, view: Assistant },
   { id: 'news', name: '资讯订阅', icon: Newspaper, view: FeedList, group: '市场动态' },
   { id: 'alerts', name: '智能提醒', icon: BellRing, view: Alerts },
@@ -67,70 +65,56 @@ const readAI = (): AI => {
   return { endpoint: presets.chat, model: '', key: '', protocol: 'chat' }
 }
 const authWarning = '请输入运行 QuantDeck 的服务器口令'
-function localSummary(p: Portfolio, question: string, context?: string) {
-  const m = p.metrics,
-    g = p.alloc[0]
-  if (context === undefined && question.includes('解释'))
-    return (
-      '夏普比率衡量每单位波动对应的超额收益，索提诺比率只计入低于目标的波动。最大回撤衡量从历史峰值到随后低点的跌幅。\n\n本组合夏普比率 ' +
-      fmt(m.sharpe) +
-      '，索提诺比率 ' +
-      fmt(m.sortino) +
-      '，最大回撤 ' +
-      (m.n ? pct(m.dd) : '—') +
-      '。估算假设年无风险利率为 2%。'
-    )
-  if (context) {
-    const d = JSON.parse(context)
-    const m = d.metrics || d.stats
+function localSummary(question: string, context: string) {
+  if (question.includes('解释夏普'))
+    return '夏普比率衡量每单位波动对应的超额收益，索提诺比率只计入低于目标的波动。最大回撤记录从历史峰值到随后低点的跌幅。估算采用 2% 年无风险利率。短期年化和近零波动可能产生极值。'
+  if (!context) return '请先在系统设置连接模型，或附带榜单数据查看指标摘要。'
+  const d = JSON.parse(context)
+  if (Array.isArray(d.candidates) && d.candidates.length) {
     return [
-      d.name || d.quote?.name || d.code,
-      d.tags,
-      m
-        ? '样本共 ' +
-          m.n +
-          ' 个变化期，回报率 ' +
-          pct(m.roi) +
-          '，最大回撤 ' +
-          pct(m.dd) +
-          '，年化波动 ' +
-          fmt(m.vol) +
-          '%。'
-        : '',
-      m ? '夏普比率 ' + fmt(m.sharpe) + '，索提诺比率 ' + fmt(m.sortino) + '。' : '',
-      d.trades != null
-        ? '共 ' +
-          d.trades +
-          ' 次成交，买入持有回报 ' +
-          pct(d.benchmark) +
-          '。请复核交易费用及样本外表现。'
-        : '请核对所选时间范围与数据时效。',
-      '当前仅生成本地摘要，请到系统设置连接模型进行问答。',
-    ]
-      .filter(Boolean)
-      .join('\n\n')
+      d.scope + ' · ' + d.period + ' · ' + d.order,
+      d.candidates
+        .slice(0, 3)
+        .map(
+          (r: { name: string; roi: number; pe: number; dd: number; sharpe: number }) =>
+            r.name +
+            '　回报 ' +
+            pct(r.roi) +
+            '，夏普 ' +
+            fmt(r.sharpe) +
+            '，最大回撤 ' +
+            pct(r.dd) +
+            (r.pe > 0 ? '，市盈率 ' + fmt(r.pe) : ''),
+        )
+        .join('\n\n'),
+      '这些是历史统计。注意样本范围、估值的行业差异和高回报后的回撤风险。未连接模型，当前只提供本地摘要。',
+    ].join('\n\n')
   }
-  if (context === '') return '未附带数据。请在系统设置中连接 AI 模型后使用自由问答。'
-  if (!g || !Number.isFinite(p.asset)) return '请先录入持仓或等待行情更新。'
-  return (
-    '组合中占比最高的类别是' +
-    g.name +
-    '，占 ' +
-    fmt(g.pct, 1) +
-    '%。' +
-    (g.pct > 50 ? '该类别过半，组合表现对其变动较敏感。' : '同一类别以外的资产仍可能存在行业重叠。') +
-    '\n\n可用样本 ' +
-    m.n +
-    ' 期，历史回撤 ' +
-    (m.n ? pct(m.dd) : '—') +
-    '，年化波动率 ' +
-    (m.n ? fmt(m.vol) + '%' : '—') +
-    '。夏普比率 ' +
-    fmt(m.sharpe) +
-    '，索提诺比率 ' +
-    fmt(m.sortino) +
-    '。\n\n当前仅生成本地指标摘要。请在系统设置连接模型后使用自由问答。'
-  )
+  if (d.quotes)
+    return (
+      '自选行情摘要\n\n' +
+      d.quotes.map((r: { name: string; change: number }) => r.name + '　' + pct(r.change)).join('\n') +
+      '\n\n配置 AI 连接后可继续自由问答。'
+    )
+  const m = d.metrics
+  return [
+    d.name || d.quote?.name || d.code,
+    d.tags,
+    m
+      ? (m.n != null ? '样本共 ' + m.n + ' 期' : m.start + ' 至 ' + m.date) +
+        '，回报 ' +
+        pct(m.roi) +
+        '，最大回撤 ' +
+        pct(m.dd) +
+        '，年化波动 ' +
+        fmt(m.vol) +
+        '%。'
+      : '',
+    m ? '夏普比率 ' + fmt(m.sharpe) + '，索提诺比率 ' + fmt(m.sortino) + '。' : '',
+    '当前仅生成本地指标摘要。连接模型后可使用自由问答。',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
 function Waves() {
   return (
@@ -187,6 +171,16 @@ function App() {
     [toastText, showToast] = useState(''),
     [symbol, select] = useState(''),
     [last, setLast] = useState(0)
+  const [brief, setBrief] = useState(''),
+    [refreshKey, bump] = useState(0)
+  const [compare, setCompare] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('comparison') || '[]')
+      return Array.isArray(v) ? v.slice(0, 4) : []
+    } catch {
+      return []
+    }
+  })
   const [ai, setModel] = useState(readAI),
     [thread, setThread] = useState<TMsg[]>([]),
     [thinking, think] = useState(false)
@@ -296,7 +290,7 @@ function App() {
     ? [
         ...new Set([
           ...db.watch,
-          ...db.positions.map((p) => p.symbol),
+
           ...db.alerts.map((a) => a.symbol),
           'sh000001',
           'sz399001',
@@ -331,7 +325,7 @@ function App() {
         quotes((old) => ({ ...old, ...Object.fromEntries(watched.split(',').map((s) => [s, rows[s]])) }))
         if (Object.values(rows).length) setLast(Date.now())
         else toast('暂时无法读取行情')
-        if (full) {
+        if (full && location.hash === '#watch') {
           const todo = watched.split(',')
           await Promise.all(
             Array.from({ length: 5 }, async () => {
@@ -360,7 +354,11 @@ function App() {
     const t = setInterval(() => market(++k % 5 === 0), 60000)
     return () => clearInterval(t)
   }, [market, watched])
+  useEffect(() => {
+    if (page === 'watch' && watched) market(true)
+  }, [page, watched, market])
   const refresh = () => {
+    bump((v) => v + 1)
     market(true)
     fetchNews()
     api<Workspace>('check', {})
@@ -375,26 +373,24 @@ function App() {
       load(s, true)
     }
   }
-  const p = useMemo(() => (db ? portfolio(db, q, series) : null), [db, q, series])
+  function toggleCompare(s: string) {
+    if (compare.length >= 4 && !compare.includes(s)) return toast('最多同时对比四个标的，请先移除一个。')
+    const next = compare.includes(s) ? compare.filter((v) => v !== s) : [...compare, s]
+    setCompare(next)
+    localStorage.setItem('comparison', JSON.stringify(next))
+    toast(next.includes(s) ? '已加入对比，打开「标的对比」查看' : '已移出对比')
+  }
   const setAI = (a: AI) => {
     setThread([])
     setModel(a)
     localStorage.setItem('ai', JSON.stringify({ ...a, key: undefined }))
   }
   async function ask(message: string, data?: string) {
-    if (!p || !db || thinking) return
+    if (!db || thinking) return
     setPage('ai')
-    const brief = {
-      portfolio: db.demo ? '模拟示例' : '当前持仓回算',
-      allocation: p.alloc.map((a) => [a.name, a.pct]),
-      positions: p.rows.map((r) => [r.name, (r.qty * r.price) / p.asset]),
-      from: p.dates[0],
-      to: p.dates.at(-1),
-      ...p.metrics,
-      drawdowns: undefined,
-    }
     const ready = ai.protocol === 'server' || !!ai.model
-    const content = data ?? JSON.stringify(brief)
+    const content =
+      data ?? (brief || JSON.stringify({ quotes: db.watch.map((s) => q[s]).filter(Boolean) }))
     const prev =
       data === undefined
         ? thread
@@ -405,7 +401,7 @@ function App() {
         : ''
     setThread((t) => [...t, { role: 'user', text: message }])
     if (!ready) {
-      setThread((t) => [...t, { role: 'local', text: localSummary(p, message, data) }])
+      setThread((t) => [...t, { role: 'local', text: localSummary(message, content) }])
       return
     }
     think(true)
@@ -441,7 +437,7 @@ function App() {
         </form>
       </main>
     )
-  if (!db || !p)
+  if (!db)
     return (
       <main className="center">
         <Empty busy={!error}>
@@ -459,7 +455,11 @@ function App() {
   const unread = db.events.filter((e) => !e.read).length
   const ctx: Ctx = {
     db,
-    p,
+    compare,
+    toggleCompare,
+    brief,
+    setBrief,
+    refreshKey,
     q,
     series,
     news,
@@ -505,20 +505,20 @@ function App() {
                   <item.icon />
                   <span>{item.name}</span>
                   {item.id === 'alerts' && !!unread && <em>{unread}</em>}
-                  {item.id === 'jobs' && db.jobs.some((j) => j.enabled) && <i />}
+                  {item.id === 'compare' && !!compare.length && <em>{compare.length}</em>}
                 </button>
               </React.Fragment>
             ))}
           </nav>
           <div className="sideBottom">
-            <button className="promo" onClick={() => ask('分析我的组合与集中度')}>
+            <button className="promo" onClick={() => ask('比较最近榜单的前三名和主要风险')}>
               <Waves />
               <strong>
                 <Sparkles />
-                AI 组合洞察
+                AI 选股助手
               </strong>
               <span>
-                查看风险分析 <ArrowUpRight size={14} />
+                解读最新榜单 <ArrowUpRight size={14} />
               </span>
             </button>
             <button
@@ -532,7 +532,7 @@ function App() {
             <div className="serverStatus">
               <i className={online ? '' : 'offline'} />
               <span>{online ? '服务在线' : '服务离线'}</span>
-              <small>v0.1.0</small>
+              <small>v0.2.0</small>
             </div>
           </div>
         </aside>
@@ -573,10 +573,9 @@ function App() {
             <div className="pageHead">
               <div className="heading">
                 <h1>{active.name}</h1>
-                {page === 'home' && <Mode />}
               </div>
               <div className="actions topActions">
-                {['home', 'watch', 'holdings', 'news', 'alerts', 'jobs'].includes(page) && (
+                {['watch', 'news', 'alerts'].includes(page) && (
                   <div className="updated">
                     <span>
                       {last
@@ -588,11 +587,21 @@ function App() {
                     </Icon>
                   </div>
                 )}
-                {['home', 'holdings'].includes(page) && (
-                  <Button className="primary" onClick={() => open({ type: 'position' })}>
-                    <Plus />
-                    添加持仓
-                  </Button>
+                {['home', 'funds'].includes(page) && (
+                  <>
+                    <Button onClick={() => setPage('compare')}>
+                      <GitCompareArrows />
+                      对比{compare.length ? ' (' + compare.length + ')' : ''}
+                    </Button>
+                    <Button
+                      className="primary"
+                      onClick={() => ask('对比当前榜单靠前标的的收益、风险、估值和样本局限。')}
+                      disabled={!brief || thinking}
+                    >
+                      <Sparkles />
+                      AI 解读
+                    </Button>
+                  </>
                 )}
                 {page === 'alerts' && (
                   <Button className="primary" onClick={() => open({ type: 'alert' })}>
@@ -606,30 +615,22 @@ function App() {
                     管理订阅
                   </Button>
                 )}
-                {page === 'strategy' && (
-                  <Button onClick={() => setPage('jobs')}>
-                    <Activity />
-                    自动模拟
-                  </Button>
-                )}
               </div>
             </div>
             {!online && <div className="notice">当前服务离线，数据不会更新。</div>}
             <View key={page + (page === 'fund' ? symbol : '')} />
-            <footer>
-              {db.demo ? '演示组合及其基准为模拟数据 · ' : ''}外部行情可能延迟 · 仅供研究，不构成投资建议
-            </footer>
+            <footer>外部行情可能延迟 · 历史回报不代表未来表现 · 仅供研究，不构成投资建议</footer>
           </main>
         </div>
         <div className="mobileBar">
-          {[pages[0], pages[1], pages[3], pages[5], pages[6]].map((item) => (
+          {[pages[0], pages[1], pages[2], pages[3], pages[5]].map((item) => (
             <button
               key={item.id}
               className={item.id === page ? 'active' : ''}
               onClick={() => setPage(item.id)}
             >
               <item.icon />
-              {item.id === 'ai' ? 'AI 助手' : item.name.slice(-2)}
+              {item.id === 'ai' ? 'AI 助手' : item.id === 'compare' ? '对比' : item.name.slice(0, 2)}
             </button>
           ))}
         </div>

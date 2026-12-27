@@ -30,23 +30,7 @@ export function fund(code) {
       throw Error('未找到基金档案或净值，请核对六位代码')
     const { tags, dailyLimit } = purchaseStatus(html)
     const cash = p.FTYPE?.includes('货币')
-    let unit = 1
-    const bars = nav.Datas.filter((d) => Number.isFinite(Number(d.DWJZ)) && (cash || Number(d.DWJZ) > 0))
-      .reverse()
-      .map((d, i, rows) => {
-        const change = cash ? +d.DWJZ / 100 : d.JZZZL == null || d.JZZZL === '' ? NaN : Number(d.JZZZL)
-        if (i === 0) unit = cash ? 1 : +d.DWJZ
-        else if (Number.isFinite(change)) unit *= 1 + change / 100
-        else unit *= +d.DWJZ / (+rows[i - 1].DWJZ || +d.DWJZ)
-        return {
-          date: d.FSRQ,
-          price: unit,
-          nav: +d.DWJZ,
-          change: Number.isFinite(change) ? change : null,
-          seven: cash ? +d.LJJZ : null,
-        }
-      })
-    if (!bars.length) throw Error('暂无可用净值')
+    const bars = navBars(nav, cash)
     return {
       code,
       name: p.SHORTNAME,
@@ -107,6 +91,11 @@ export async function quotes(symbols) {
               high: +a[33],
               low: +a[34],
               change: +a[32],
+              pe:
+                a[39] && Number.isFinite(+a[39]) && !/^(sh[05]|sz399|sz1)/.test(symbol) && +a[39] !== 0
+                  ? +a[39]
+                  : null,
+              pb: /^(sh6|sz[03])/.test(symbol) && +a[46] > 0 ? +a[46] : null,
               asOf: cleanDate(a[30]),
               marketCode: a[2],
               currency: currency(symbol),
@@ -121,34 +110,94 @@ export async function quotes(symbols) {
   await Promise.allSettled(promises)
   return result
 }
+let suspendUntil = 0
+export function yahooCode(s) {
+  const special = {
+    sh000300: '000300.SS',
+    sh000001: '000001.SS',
+    hkHSI: '^HSI',
+    'us.DJI': '^DJI',
+    'us.IXIC': '^IXIC',
+  }
+  if (special[s]) return special[s]
+  if (s.startsWith('hk')) return String(+s.slice(2)).padStart(4, '0') + '.HK'
+  if (s.startsWith('us')) return s.slice(2).replaceAll('.', '-')
+  return s.slice(2) + { sh: '.SS', sz: '.SZ', bj: '.BJ' }[s.slice(0, 2)]
+}
+export function parseYahoo(d) {
+  const q = d.indicators.quote[0],
+    adj = d.indicators.adjclose?.[0]?.adjclose
+  const format = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: d.meta.exchangeTimezoneName,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+  const bars = []
+  for (const [i, ts] of d.timestamp.entries()) {
+    const close = q.close[i]
+    if (!(close > 0)) continue
+    const date = format.format(ts * 1000),
+      factor = adj?.[i] > 0 ? adj[i] / close : 1
+    const price = (v) => Number((v * factor).toFixed(5))
+    if (bars.at(-1)?.date === date) bars.pop()
+    bars.push({
+      date,
+      price: price(close),
+      open: price(q.open[i]),
+      high: price(q.high[i]),
+      low: price(q.low[i]),
+      volume: q.volume[i],
+      source: 'Yahoo Finance',
+    })
+  }
+  if (bars.length < 2) throw Error('暂无完整日线')
+  return bars
+}
+async function alternate(s) {
+  const d = await json(
+    'https://query1.finance.yahoo.com/v8/finance/chart/' +
+      encodeURIComponent(yahooCode(s)) +
+      '?interval=1d&range=2y',
+  )
+  if (!d?.chart?.result?.[0]) throw Error('无法获取日线')
+  return parseYahoo(d.chart.result[0])
+}
 export function history(s) {
   return memo('history' + s, 300000, async () => {
     if (!s || norm(s) !== s) throw Error('未知证券代码')
     if (s.startsWith('f')) return (await fund(s.slice(1))).bars
-    const us = s.startsWith('us')
-    const name = us ? (await quotes([s]))[s]?.marketCode : ''
-    const code = us && name && /^[A-Z.]+$/.test(name) ? 'us' + name : s
-    const payload = await json(
-      'https://web.ifzq.gtimg.cn/appstock/app/' +
-        (us ? 'us' : '') +
-        'fqkline/get?param=' +
-        code +
-        ',day,,,520,qfq',
-    )
-    const data = payload?.data?.[code]
-    const rows = data?.qfqday || data?.day || []
-    const bars = rows
-      .filter((row) => +row[2] > 0)
-      .map((row) => ({
-        date: row[0],
-        price: +row[2],
-        open: +row[1],
-        high: +row[3],
-        low: +row[4],
-        volume: +row[5],
-      }))
-    if (bars.length < 2) throw Error('该标的暂无可用日线')
-    return bars
+    if (s.startsWith('hk') || suspendUntil > Date.now()) return alternate(s)
+    try {
+      const us = s.startsWith('us')
+      const name = us ? (await quotes([s]))[s]?.marketCode : ''
+      const code = us && name && /^[A-Z.]+$/.test(name) ? 'us' + name : s
+      const payload = await json(
+        'https://web.ifzq.gtimg.cn/appstock/app/' +
+          (us ? 'us' : '') +
+          'fqkline/get?param=' +
+          code +
+          ',day,,,520,qfq',
+      )
+      const data = payload?.data?.[code]
+      const rows = data?.qfqday || data?.day || []
+      const bars = rows
+        .filter((row) => +row[2] > 0)
+        .map((row) => ({
+          source: '腾讯财经',
+          date: row[0],
+          price: +row[2],
+          open: +row[1],
+          high: +row[3],
+          low: +row[4],
+          volume: +row[5],
+        }))
+      if (bars.length < 2) throw Error('该标的暂无可用日线')
+      return bars
+    } catch (e) {
+      if (/403|429|501/.test(e.message)) suspendUntil = Date.now() + 6 * 3600000
+      return alternate(s)
+    }
   })
 }
 // Ignore the most recent daily bar until the market has closed.
@@ -192,4 +241,31 @@ export async function search(query, funds = false) {
       })
       .slice(0, 12)
   })
+}
+
+export function navBars(nav, cash = false) {
+  let unit = 1
+  const bars = nav.Datas.filter((d) => Number.isFinite(Number(d.DWJZ)) && (cash || Number(d.DWJZ) > 0))
+    .reverse()
+    .map((d, i, rows) => {
+      const change = cash ? +d.DWJZ / 100 : d.JZZZL == null || d.JZZZL === '' ? NaN : Number(d.JZZZL)
+      if (i === 0) unit = cash ? 1 : +d.DWJZ
+      else if (Number.isFinite(change)) unit *= 1 + change / 100
+      else unit *= +d.DWJZ / (+rows[i - 1].DWJZ || +d.DWJZ)
+      return {
+        date: d.FSRQ,
+        price: unit,
+        nav: +d.DWJZ,
+        change: Number.isFinite(change) ? change : null,
+        seven: cash ? +d.LJJZ : null,
+      }
+    })
+  if (!bars.length) throw Error('暂无可用净值')
+  return bars
+}
+export async function fundHistory(code) {
+  if (!/^\d{6}$/.test(code)) throw Error('基金代码无效')
+  return memo('fundbars' + code, 900000, async () =>
+    navBars(await json(fundBase + 'FundMNHisNetList' + params(code) + '&pageIndex=1&pageSize=360')),
+  )
 }

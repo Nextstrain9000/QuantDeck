@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useRef, useId, useContext, createContext } from 'react'
-import { ArrowRight, ChevronDown, CircleAlert, LoaderCircle, Inbox, X } from 'lucide-react'
+import { ArrowRight, CircleAlert, LoaderCircle, Inbox, X } from 'lucide-react'
 import {
-  changeSeries,
   fmt,
   pct,
   type AI,
   type Workspace,
   type Series,
   type Quotes,
-  type Portfolio,
   type Article,
   type TMsg,
 } from './data'
@@ -18,7 +16,11 @@ export type Ctx = {
   db: Workspace
   q: Quotes
   series: Series
-  p: Portfolio
+  compare: string[]
+  toggleCompare: (symbol: string) => void
+  setBrief: (text: string) => void
+  brief: string
+  refreshKey: number
   news: Article[]
   failed: string[]
   loading: boolean
@@ -177,23 +179,6 @@ export function Tabs({
     </div>
   )
 }
-export function Mode() {
-  const { db, edit } = useApp()
-  return (
-    <label className="mode">
-      {db.demo ? '演示组合' : '我的组合'}
-      <ChevronDown size={14} />
-      <select
-        aria-label="切换组合"
-        value={db.demo ? 'demo' : 'mine'}
-        onChange={(e) => edit({ type: 'mode', demo: e.target.value === 'demo' })}
-      >
-        <option value="demo">演示组合</option>
-        <option value="mine">我的组合</option>
-      </select>
-    </label>
-  )
-}
 export function Spark({ values, c }: { values: number[]; c: string }) {
   const id = 'g' + useId().replaceAll(':', '')
   if (values.length < 2) return <span>—</span>
@@ -233,7 +218,7 @@ export function Curve({
   base = [],
   dates,
   unit = '%',
-  labels = ['组合收益', '沪深300'],
+  labels = ['标的收益', '基准收益'],
   digits = 2,
 }: {
   xs: number[]
@@ -398,49 +383,7 @@ export function Curve({
     </div>
   )
 }
-export const periods: Record<string, number> = { 近1月: 22, 近3月: 64, 近6月: 127, 近1年: 253 }
-export function Returns({
-  values,
-  base,
-  dates,
-  title = '收益走势',
-  labels = ['我的组合', '沪深300'],
-  children,
-}: {
-  values: number[]
-  base: number[]
-  dates: string[]
-  title?: string
-  labels?: string[]
-  children?: React.ReactNode
-}) {
-  const [range, set] = useState('近6月')
-  const n = periods[range]
-  const xs = changeSeries(values.slice(-n)),
-    bs = changeSeries(base.slice(-n))
-  return (
-    <Panel
-      title={title}
-      actions={<Tabs options={Object.keys(periods)} value={range} onChange={set} />}
-      className="returns"
-    >
-      <div className="legend">
-        <span>
-          <i />
-          {labels[0]} <b>{pct(xs.at(-1))}</b>
-        </span>
-        {bs.length > 0 && (
-          <span>
-            <i />
-            {labels[1]} <b>{pct(bs.at(-1))}</b>
-          </span>
-        )}
-      </div>
-      <Curve xs={xs} base={bs} dates={dates.slice(-n)} labels={labels} />
-      {children}
-    </Panel>
-  )
-}
+export const periods: Record<string, number> = { 近1月: 1, 近3月: 3, 近6月: 6, 近1年: 12 }
 export function Metrics({ items }: { items: [string, React.ReactNode][] }) {
   return (
     <div className="metrics">

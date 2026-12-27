@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-test('workspace persists, invalid input is rejected, duplicate notifications and orders are suppressed', async (t) => {
+test('workspace persists, invalid input is rejected, duplicate notifications are suppressed', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'quantdeck-test-'))
   process.env.DATA_DIR = dir
   delete process.env.ALERT_WEBHOOK
@@ -37,25 +37,18 @@ test('workspace persists, invalid input is rejected, duplicate notifications and
       : new Response('v_sh600519="' + fakeQuote.join('~') + '";'),
   )
   const { change, db, check } = await import('../server/store.mjs')
-  const { defaults } = await import('../shared/engine.mjs')
+
   await assert.rejects(change({ type: 'cash', cash: -1 }))
-  await change({ type: 'position', symbol, category: '股票', qty: 10, cost: 120 })
+  await assert.rejects(change({ type: 'position', symbol, qty: 1, cost: 1, category: '股票' }))
+  await change({ type: 'watch', symbol, add: true })
   await change({ type: 'alert', symbol, op: 'above', threshold: 140 })
   await Promise.all([check(), check()])
   await check()
   assert.equal(db.events.length, 1)
   assert.equal(db.alerts[0].hit, true)
-  await change({ type: 'job', symbol, config: { ...defaults, kind: 'hold' } })
-  const book = db.jobs[0].book
-  assert.equal(book.trades.length, 0)
-  book.date = prices.at(-3)[0]
-  await check()
-  await check()
-  assert.equal(book.trades.length, 1)
-  assert.equal(book.trades[0].price, 143)
-  await change({ type: 'cash', cash: 12345 })
+  await assert.rejects(change({ type: 'job', symbol }))
   const again = await import('../server/store.mjs?restart')
-  assert.equal(again.db.positions.length, 1)
-  assert.equal(again.db.cash, 12345)
-  assert.equal(again.db.jobs[0].book.trades.length, 1)
+  assert.equal(again.db.watch[0], symbol)
+  assert.equal(again.db.events.length, 1)
+  assert.equal('jobs' in again.db, false)
 })

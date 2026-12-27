@@ -1,11 +1,14 @@
 import fs from 'node:fs'
 import express from 'express'
+import { fileURLToPath } from 'node:url'
+const webRoot = fileURLToPath(new URL('../dist/', import.meta.url))
 import { z } from 'zod'
 import { norm } from '../shared/symbol.mjs'
 if (fs.existsSync('.env')) process.loadEnvFile('.env')
 const { db, check, change } = await import('./store.mjs')
 const { news } = await import('./feeds.mjs')
-const { history, quotes, fund, search } = await import('./markets.mjs')
+const { history, quotes, fund, search, completed } = await import('./markets.mjs')
+const { discover } = await import('./discovery.mjs')
 const { analyze } = await import('./ai.mjs')
 const app = express()
 const dev = process.argv.includes('--dev'),
@@ -58,6 +61,9 @@ app.use(
   express.json({ limit: '70kb' }),
 )
 setInterval(() => attempts.clear(), 60000).unref()
+app.get('/api/discover/:key', (req, res) =>
+  res.json(discover(req.params.key, req.query.refresh === '1')),
+)
 app.get('/api/state', (_, res) => res.json(state()))
 app.post('/api/change', async (req, res) => {
   await change(req.body)
@@ -74,7 +80,11 @@ app.get('/api/search', async (req, res) =>
 app.get('/api/quotes', async (req, res) =>
   res.json(await quotes(String(req.query.s).split(',').slice(0, 108))),
 )
-app.get('/api/history/:s', async (req, res) => res.json(await history(norm(req.params.s))))
+app.get('/api/history/:s', async (req, res) => {
+  const s = norm(req.params.s)
+  const bars = await history(s)
+  res.json(s.startsWith('f') ? bars : completed(s, bars))
+})
 app.get('/api/fund/:code', async (req, res) => res.json(await fund(req.params.code)))
 app.get('/api/news', async (_, res) => res.json(await news(db.feeds)))
 const aiSchema = z.object({
@@ -103,13 +113,15 @@ if (dev) {
   })
   app.use(client.middlewares)
 } else {
-  if (!fs.existsSync('dist/index.html')) throw Error('请先执行 npm run build')
-  app.use(express.static('dist'))
-  app.get('/{*path}', (_, res) => res.sendFile('index.html', { root: 'dist' }))
+  if (!fs.existsSync(webRoot + 'index.html')) throw Error('请先执行 npm run build')
+  app.use(express.static(webRoot))
+  app.get('/{*path}', (_, res) => res.sendFile('index.html', { root: webRoot }))
 }
-app.listen(port, host, () => console.log('QuantDeck http://' + host + ':' + port))
+export const server = app.listen(port, host, () =>
+  console.log('QuantDeck http://' + host + ':' + server.address().port),
+)
 const tick = () => {
-  if (db.alerts.some((a) => a.enabled) || db.jobs.some((j) => j.enabled))
+  if (db.alerts.some((a) => a.enabled) || db.subscriptions.some((a) => a.enabled))
     check().catch(() => console.warn('监控未完成'))
 }
 setInterval(tick, 60000).unref()

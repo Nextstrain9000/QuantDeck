@@ -30,7 +30,7 @@ if (await running()) browse()
 else {
   if (!fs.existsSync('node_modules/express/package.json')) npm(['ci'])
   if (!fs.existsSync('dist/index.html')) npm(['run', 'build'])
-  console.log('保留本窗口以便运行提醒和模拟交易。可按 Ctrl+C 停止。')
+  console.log('保留本窗口以便更新榜单和检查提醒。可按 Ctrl+C 停止。')
   await import('../server/main.mjs')
   browse()
 }

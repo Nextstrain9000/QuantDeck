@@ -1,8 +1,14 @@
 import { search, quotes, history, fund } from '../server/markets.mjs'
+import { constituents } from '../server/constituents.mjs'
 import { news } from '../server/feeds.mjs'
 import assert from 'node:assert/strict'
 const codes = ['sh600519', 'hk00700', 'usAAPL', 'sh000300']
 const probes = {
+  沪深300官方成分: async () => {
+    const c = await constituents()
+    assert.equal(c.symbols.length, 300)
+    return c.date + ' · 300 个唯一代码'
+  },
   行情快照: async () => {
     const rows = await quotes(codes)
     for (const code of codes) assert.ok(rows[code]?.price > 0, code)

@@ -1,4 +1,4 @@
-const cacheName = 'quantdeck-v1'
+const cacheName = 'quantdeck-v2'
 self.addEventListener('install', (event) =>
   event.waitUntil(
     caches

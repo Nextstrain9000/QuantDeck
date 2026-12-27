@@ -32,7 +32,7 @@ export function Switch({ label, value, change }: { label: string; value: boolean
   )
 }
 export function Alerts() {
-  const { db, q, edit, open, toast } = useApp()
+  const { db, q, edit, open, toast, inspect, setPage } = useApp()
   const [perm, set] = useState('Notification' in window ? Notification.permission : 'none')
   async function allow() {
     if (!('Notification' in window) || !window.isSecureContext)
@@ -42,79 +42,138 @@ export function Alerts() {
     if (result === 'denied') toast('通知权限已关闭，请前往浏览器设置修改')
   }
   return (
-    <div className="split">
+    <>
       <Panel
-        title="价格与涨跌提醒"
+        title="榜单订阅"
         actions={
-          <Button onClick={allow} disabled={perm === 'granted'}>
-            <BellRing />
-            {perm === 'granted' ? '通知已启用' : '启用系统通知'}
+          <Button onClick={() => setPage('home')}>
+            <Plus />
+            选择榜单
           </Button>
         }
       >
         <p className="fine">
-          服务运行时每分钟检查一次，首次满足条件时提醒，离开条件后可再次触发。页面打开并获授权时发送系统通知。
-          {db.webhook ? '已配置后台 Webhook。' : '如需关闭页面后推送，可在 .env 配置 Webhook。'}
-          {db.checked && '上次检查 ' + stamp(db.checked)}
+          在股票或基金优选页设好筛选条件，点击「订阅前五」。服务运行期间约每 6
+          小时更新一次。按所选模型评分排序，首次记录名单，随后仅在出现新成员时通知。有效样本不足 70%
+          时暂停更新。
         </p>
-        {db.alerts.map((a) => (
-          <div key={a.id} className="listRow">
+        {db.subscriptions.map((r) => (
+          <div className="listRow" key={r.id}>
             <div>
-              <h3>
-                {nameOf(a.symbol, q)} · {ops[a.op]} {a.threshold}
-              </h3>
+              <h3>{r.title}</h3>
               <small>
-                {ticker(a.symbol)}　{a.error || (!a.enabled ? '已暂停' : a.hit ? '已触发' : '监测中')}{' '}
-                {a.asOf && ' · 行情 ' + a.asOf}
+                {!r.enabled ? '已暂停' : r.status || '监测中'}
+                {r.scanned ? ' · ' + stamp(r.scanned) : ''}
               </small>
-              {a.last && <small>上次触发 {stamp(a.last)}</small>}
+              <div className="actions wrap" style={{ marginTop: 8 }}>
+                {r.members.map((m) => (
+                  <button
+                    key={m.symbol}
+                    className="textBtn"
+                    title={m.date}
+                    onClick={() => inspect(m.symbol)}
+                  >
+                    {m.name} · {m.score.toFixed(1)}
+                  </button>
+                ))}
+                {!r.members.length && <small>暂无符合条件的标的</small>}
+              </div>
             </div>
             <div className="actions">
               <Switch
-                label="启用提醒"
-                value={a.enabled}
-                change={() => edit({ type: 'switch', list: 'alerts', id: a.id, enabled: !a.enabled })}
+                label="启用榜单订阅"
+                value={r.enabled}
+                change={() =>
+                  edit({ type: 'switch', list: 'subscriptions', id: r.id, enabled: !r.enabled })
+                }
               />
-              <Icon label="删除提醒" onClick={() => edit({ type: 'remove', list: 'alerts', id: a.id })}>
+              <Icon
+                label="删除榜单订阅"
+                onClick={() => edit({ type: 'remove', list: 'subscriptions', id: r.id })}
+              >
                 <Trash2 />
               </Icon>
             </div>
           </div>
         ))}
-        {!db.alerts.length && (
-          <Empty>
-            尚未设置价格提醒
-            <Button onClick={() => open({ type: 'alert' })}>
-              <Plus />
-              创建提醒
+      </Panel>
+      <div className="split">
+        <Panel
+          title="价格与涨跌提醒"
+          actions={
+            <Button onClick={allow} disabled={perm === 'granted'}>
+              <BellRing />
+              {perm === 'granted' ? '通知已启用' : '启用系统通知'}
             </Button>
-          </Empty>
-        )}
-      </Panel>
-      <Panel
-        title="通知记录"
-        actions={
-          <button className="more" onClick={() => edit({ type: 'read' }, '已全部标记为已读')}>
-            全部已读
-          </button>
-        }
-      >
-        {db.events.map((e) => (
-          <div className="event" key={e.id}>
-            <strong>
-              {!e.read && <i />}
-              {e.title}
-            </strong>
-            <p>{e.body}</p>
-            <small>
-              {stamp(e.time)}
-              {e.delivery && ' · Webhook ' + e.delivery}
-            </small>
-          </div>
-        ))}
-        {!db.events.length && <Empty>没有新的提醒</Empty>}
-      </Panel>
-    </div>
+          }
+        >
+          <p className="fine">
+            服务运行时每分钟检查一次，首次满足条件时提醒，离开条件后可再次触发。页面打开并获授权时发送系统通知。
+            {db.webhook ? '已配置后台 Webhook。' : '如需关闭页面后推送，可在 .env 配置 Webhook。'}
+            {db.checked && '上次检查 ' + stamp(db.checked)}
+          </p>
+          {db.alerts.map((a) => (
+            <div key={a.id} className="listRow">
+              <div>
+                <h3>
+                  {nameOf(a.symbol, q)} · {ops[a.op]} {a.threshold}
+                </h3>
+                <small>
+                  {ticker(a.symbol)}　{a.error || (!a.enabled ? '已暂停' : a.hit ? '已触发' : '监测中')}{' '}
+                  {a.asOf && ' · 行情 ' + a.asOf}
+                </small>
+                {a.last && <small>上次触发 {stamp(a.last)}</small>}
+              </div>
+              <div className="actions">
+                <Switch
+                  label="启用提醒"
+                  value={a.enabled}
+                  change={() => edit({ type: 'switch', list: 'alerts', id: a.id, enabled: !a.enabled })}
+                />
+                <Icon
+                  label="删除提醒"
+                  onClick={() => edit({ type: 'remove', list: 'alerts', id: a.id })}
+                >
+                  <Trash2 />
+                </Icon>
+              </div>
+            </div>
+          ))}
+          {!db.alerts.length && (
+            <Empty>
+              尚未设置价格提醒
+              <Button onClick={() => open({ type: 'alert' })}>
+                <Plus />
+                创建提醒
+              </Button>
+            </Empty>
+          )}
+        </Panel>
+        <Panel
+          title="通知记录"
+          actions={
+            <button className="more" onClick={() => edit({ type: 'read' }, '已全部标记为已读')}>
+              全部已读
+            </button>
+          }
+        >
+          {db.events.map((e) => (
+            <div className="event" key={e.id}>
+              <strong>
+                {!e.read && <i />}
+                {e.title}
+              </strong>
+              <p>{e.body}</p>
+              <small>
+                {stamp(e.time)}
+                {e.delivery && ' · Webhook ' + e.delivery}
+              </small>
+            </div>
+          ))}
+          {!db.events.length && <Empty>没有新的提醒</Empty>}
+        </Panel>
+      </div>
+    </>
   )
 }
 function SearchBox() {
@@ -229,56 +288,32 @@ function SearchBox() {
 }
 function Entry({ d }: { d: Dialog }) {
   const { edit, q, db, open } = useApp()
-  const current = db.positions.find((p) => p.symbol === d.s)
-  const pos = d.type === 'position'
-  const [code, set] = useState(d.s?.startsWith('f') && pos ? d.s.slice(1) : d.s || ''),
-    [kind, choose] = useState(
-      current?.category ||
-        (d.s?.startsWith('f') ? '场外基金' : d.s && /^(sh5|sz1)/.test(d.s) ? '场内基金' : '股票'),
-    )
+  const [code, set] = useState(d.s || '')
   const [op, select] = useState('above'),
     [busy, setBusy] = useState(false)
-  const s =
-    (kind === '场外基金' || kind === '债券基金') && /^\d{6}$/.test(code) ? 'f' + code : norm(code)
+  const s = norm(code)
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const fd = new FormData(e.currentTarget)
     setBusy(true)
     const ok = await edit(
-      pos
-        ? {
-            type: 'position',
-            symbol: s,
-            qty: Number(fd.get('qty')),
-            cost: Number(fd.get('cost')),
-            category: kind,
-          }
-        : { type: 'alert', symbol: s, op, threshold: Number(fd.get('threshold')) },
-      pos ? '已保存至我的组合' : '已创建提醒',
+      { type: 'alert', symbol: s, op, threshold: Number(fd.get('threshold')) },
+      '已创建提醒',
     )
     setBusy(false)
     if (ok) open(null)
   }
   return (
-    <Modal title={pos ? (current ? '编辑持仓' : '添加持仓') : '创建提醒'}>
+    <Modal title="创建提醒">
       <form className="form" onSubmit={save}>
-        {pos && (
-          <Field title="资产类别">
-            <select disabled={!!current} value={kind} onChange={(e) => choose(e.target.value)}>
-              {['股票', '场内基金', '场外基金', '债券基金', '其他'].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <Field title={pos ? '人民币标的代码' : '标的代码 · 场外基金加 f 前缀'}>
+        <Field title="标的代码 · 场外基金加 f 前缀">
           <input
             autoFocus
             required
             list="securities"
-            placeholder={pos ? '如 600519 或 510300' : '如 600519、00700、AAPL、f110022'}
+            placeholder="如 600519、00700、AAPL、f110022"
             value={code}
-            readOnly={!!current}
+
             onChange={(e) => set(e.target.value.trim())}
           />
         </Field>
@@ -294,61 +329,32 @@ function Entry({ d }: { d: Dialog }) {
             {q[s].name} · {q[s].currency} {price(q[s])} · {q[s].asOf}
           </small>
         )}
-        {pos ? (
-          <>
-            <div className="two">
-              <Field title="持有数量">
-                <input
-                  name="qty"
-                  required
-                  type="number"
-                  min=".0001"
-                  step="any"
-                  defaultValue={current?.qty}
-                />
-              </Field>
-              <Field title="单位成本 (元)">
-                <input
-                  name="cost"
-                  required
-                  type="number"
-                  min=".0001"
-                  step="any"
-                  defaultValue={current?.cost}
-                  placeholder={q[s] ? price(q[s]) : '含买入费用'}
-                />
-              </Field>
-            </div>
-            <small>保存后切换到我的组合。同一代码将覆盖已有数量与成本，仅记录持仓，不下单。</small>
-          </>
-        ) : (
-          <div className="two">
-            <Field title="触发条件">
-              <select value={op} onChange={(e) => select(e.target.value)}>
-                {Object.entries(operators).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field
-              title={
-                ['rise', 'fall'].includes(op) ? '阈值 (%) · 下跌填负数' : '阈值 (' + currency(s) + ')'
-              }
-            >
-              <input
-                type="number"
-                required
-                step="any"
-                name="threshold"
-                min={['rise', 'fall'].includes(op) ? -100 : 0}
-              />
-            </Field>
-          </div>
-        )}
+        <div className="two">
+          <Field title="触发条件">
+            <select value={op} onChange={(e) => select(e.target.value)}>
+              {Object.entries(operators).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            title={
+              ['rise', 'fall'].includes(op) ? '阈值 (%) · 下跌填负数' : '阈值 (' + currency(s) + ')'
+            }
+          >
+            <input
+              type="number"
+              required
+              step="any"
+              name="threshold"
+              min={['rise', 'fall'].includes(op) ? -100 : 0}
+            />
+          </Field>
+        </div>
         <Button className="primary" disabled={busy || !s}>
-          {busy ? '校验行情中…' : pos ? '保存持仓' : '创建提醒'}
+          {busy ? '校验行情中…' : '创建提醒'}
         </Button>
       </form>
     </Modal>
@@ -409,34 +415,16 @@ function Feeds() {
   )
 }
 export function Dialogs({ d }: { d: Dialog }) {
-  const { open, edit, db } = useApp()
   if (d.type === 'search') return <SearchBox />
-  if (d.type === 'position' || d.type === 'alert') return <Entry d={d} />
+  if (d.type === 'alert') return <Entry d={d} />
   if (d.type === 'feed') return <Feeds />
-  if (d.type === 'cash')
-    return (
-      <Modal title="更新现金余额">
-        <form
-          className="form"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            if (await edit({ type: 'cash', cash: Number(new FormData(e.currentTarget).get('cash')) }))
-              open(null)
-          }}
-        >
-          <Field title="我的组合 · 现金 (CNY)">
-            <input type="number" required name="cash" min="0" step=".01" defaultValue={db.cash} />
-          </Field>
-          <Button className="primary">保存余额</Button>
-        </form>
-      </Modal>
-    )
   return (
     <Modal title="如何理解这些指标">
       <div className="copy">
         <h3>回报与回撤</h3>
         <p>
-          持仓回报率等于浮动盈亏除以总成本，含现金。最大回撤是历史曲线相对之前最高点的最大跌幅。年化收益按样本期复利折算。
+          区间回报率以期末价格除以期初价格再减
+          1。最大回撤是历史曲线相对之前最高点的最大跌幅。年化收益按样本期复利折算。
         </p>
         <h3>夏普与索提诺比率</h3>
         <p>
@@ -445,7 +433,7 @@ export function Dialogs({ d }: { d: Dialog }) {
         </p>
         <h3>样本限制</h3>
         <p>
-          分母为零时显示横线。短期样本年化可能产生极端数值。演示组合全部采用模拟价格与基准，实际组合按当前份额回算。指标用于研究，无法预测未来回报。
+          分母为零时显示横线。短期样本年化可能产生极端数值。不同资产的估值、风险与交易日历存在差异。指标用于研究，无法预测未来回报。
         </p>
       </div>
     </Modal>
@@ -572,7 +560,7 @@ export function Settings() {
               的分享菜单添加到主屏幕。
             </p>
             <p>
-              多台设备应访问同一台持续运行的 HTTPS 服务。持仓、策略和提醒随服务保存，当前为单用户工作区。
+              多台设备应访问同一台持续运行的 HTTPS 服务。自选、订阅和提醒随服务保存，当前为单用户工作区。
             </p>
             <p>本机数据存储于 data 目录。分享设备前请关闭页面并保护访问口令。</p>
           </div>
@@ -582,7 +570,7 @@ export function Settings() {
   )
 }
 export function Assistant() {
-  const { thread, setThread, thinking, ask, ai, setPage, db } = useApp()
+  const { thread, setThread, thinking, ask, ai, setPage, brief } = useApp()
   const [draft, set] = useState(''),
     [attach, setAttach] = useState(true)
   const ref = useRef<HTMLDivElement>(null)
@@ -620,10 +608,10 @@ export function Assistant() {
             <div className="aiLogo">
               <Sparkles />
             </div>
-            <h2>想了解组合的哪一面？</h2>
+            <h2>想研究哪一类投资机会？</h2>
             <p>未接入模型时可用本地规则查看风险摘要。配置模型后，提问会发送给所选服务。</p>
             <div className="suggestions">
-              {['分析我的组合与集中度', '解释夏普比率和最大回撤', '我的组合有哪些风险？'].map((s) => (
+              {['比较榜单前三名', '解释夏普比率和最大回撤', '哪些风险可能被低估？'].map((s) => (
                 <button key={s} onClick={() => send(s)}>
                   {s}
                   <ArrowUpRight size={16} />
@@ -669,7 +657,7 @@ export function Assistant() {
         <div className="line">
           <label>
             <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> 附带
-            {db.demo ? '演示' : '我的'}组合比例和风险指标
+            {brief ? '最近浏览的榜单和风险指标' : '自选行情'}
           </label>
           <Button
             className="primary"
@@ -681,7 +669,7 @@ export function Assistant() {
           </Button>
         </div>
       </div>
-      <p className="fine">附带组合时将同时发送最近四条对话。切换连接将清空对话。模型输出请核实。</p>
+      <p className="fine">附带数据时将同时发送最近四条对话。切换连接将清空对话。模型输出请核实。</p>
     </Panel>
   )
 }

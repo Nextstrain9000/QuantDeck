@@ -1,5 +1,5 @@
 // Only an operator-specified HTTPS receiver can receive notifications.
-// Failures do not prevent local recording or automatic paper execution.
+// Failures do not prevent local recording.
 export async function deliver(event) {
   if (!process.env.ALERT_WEBHOOK) return
   const url = new URL(process.env.ALERT_WEBHOOK)

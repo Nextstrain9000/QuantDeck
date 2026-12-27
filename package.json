@@ -1,6 +1,6 @@
 {
   "name": "quantdeck",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,11 +13,13 @@
     "test": "node --test tests/*.test.mjs",
     "check": "npm test && npm run build",
     "publish:github": "node scripts/publish.mjs",
-    "format": "prettier --write src server shared scripts tests public/sw.js vite.config.js",
+    "format": "prettier --write src server shared scripts tests desktop/main.cjs public/sw.js vite.config.js",
     "launch": "node scripts/launch.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "desktop": "node scripts/package-desktop.mjs"
   },
   "dependencies": {
+    "@e965/xlsx": "0.20.3",
     "@fontsource-variable/inter": "^6.0.1",
     "express": "^5.3.0",
     "fast-xml-parser": "^5.12.2",
@@ -28,6 +30,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electron/get": "^5.1.1",
+    "@electron/packager": "^20.3.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
