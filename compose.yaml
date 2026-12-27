@@ -1,0 +1,19 @@
+services:
+  quantdeck:
+    build: .
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:4173:4173"
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4173"
+      ACCESS_PASSWORD: ${ACCESS_PASSWORD:?Set a long random ACCESS_PASSWORD in .env}
+    volumes:
+      - quantdeck_data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+volumes:
+  quantdeck_data:
