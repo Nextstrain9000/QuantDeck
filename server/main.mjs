@@ -5,12 +5,13 @@ const webRoot = fileURLToPath(new URL('../dist/', import.meta.url))
 import { z } from 'zod'
 import { norm } from '../shared/symbol.mjs'
 if (fs.existsSync('.env')) process.loadEnvFile('.env')
+const { analyze, loadAIConfig, serverModel } = await import('./ai.mjs')
+loadAIConfig()
 const { db, check, change, checkSmart } = await import('./store.mjs')
 const { news } = await import('./feeds.mjs')
 const { history, quotes, fund, search, completed } = await import('./markets.mjs')
 const { discover } = await import('./discovery.mjs')
 const { research, pulse } = await import('./research.mjs')
-const { analyze } = await import('./ai.mjs')
 const app = express()
 const dev = process.argv.includes('--dev'),
   host = process.env.HOST || '127.0.0.1',
@@ -23,6 +24,7 @@ const state = () => ({
   ...db,
   webhook: !!process.env.ALERT_WEBHOOK,
   serverAI: !!(process.env.AI_ENDPOINT && process.env.AI_MODEL),
+  serverModel: serverModel(),
 })
 app.disable('x-powered-by')
 app.use((req, res, next) => {
@@ -95,6 +97,7 @@ const aiSchema = z.object({
   endpoint: z.string().max(500),
   model: z.string().max(120),
   key: z.string().max(1024),
+  session: z.string().uuid().optional(),
   message: z.string().min(1).max(16000),
 })
 app.post('/api/ai', async (req, res) => res.json({ text: await analyze(aiSchema.parse(req.body)) }))

@@ -421,8 +421,10 @@ function App() {
     localStorage.setItem('ai', JSON.stringify({ ...a, key: undefined }))
   }
   const lastEvidence = useRef('')
+  const conversation = useRef<string | undefined>(undefined)
   async function ask(message: string, data?: string) {
     if (!db || thinking) return
+    if (!thread.length) conversation.current = globalThis.crypto?.randomUUID?.()
     setPage('ai')
     const ready = ai.protocol === 'server' || !!ai.model
     const base =
@@ -449,6 +451,7 @@ function App() {
       }
       const res = await api<{ text: string }>('ai', {
         ...ai,
+        session: conversation.current,
         message: ('对话历史：' + prev + '\n研究材料：' + content + '\n问题：' + message).slice(-15000),
       })
       setThread((t) => [...t, { ...contextLink, role: 'assistant', text: res.text }])
@@ -576,7 +579,7 @@ function App() {
             <div className="serverStatus">
               <i className={online ? '' : 'offline'} />
               <span>{online ? '服务在线' : '服务离线'}</span>
-              <small>v0.3.0</small>
+              <small>v0.3.1</small>
             </div>
           </div>
         </aside>

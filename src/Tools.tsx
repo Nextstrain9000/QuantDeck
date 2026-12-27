@@ -606,7 +606,7 @@ export function Settings() {
               </Field>
             </>
           ) : (
-            <small>使用服务器中已配置的模型、地址和密钥。</small>
+            <small>{db.serverModel || '服务端模型'} · 使用服务器中已配置的地址和密钥。</small>
           )}
           <p className="fine">
             仅向你信任的端点发送数据。保存后只在浏览器保留协议、模型与端点，密钥刷新后清除。服务端可用
@@ -657,7 +657,7 @@ export function Settings() {
   )
 }
 export function Assistant() {
-  const { thread, setThread, thinking, ask, ai, setPage, brief, inspect } = useApp()
+  const { thread, setThread, thinking, ask, ai, setPage, brief, inspect, db } = useApp()
   const [draft, set] = useState(''),
     [attach, setAttach] = useState(true)
   const ref = useRef<HTMLDivElement>(null)
@@ -680,7 +680,7 @@ export function Assistant() {
         <div className="actions">
           <button className="more" onClick={() => setPage('settings')}>
             <Settings2 size={15} />
-            {ai.protocol === 'server' ? '服务端模型' : ai.model || '配置模型'}
+            {ai.protocol === 'server' ? db.serverModel || '服务端模型' : ai.model || '配置模型'}
           </button>
           <Icon label="清空对话" disabled={thinking} onClick={() => setThread([])}>
             <Trash2 />

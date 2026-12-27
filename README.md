@@ -6,6 +6,10 @@
 
 [基金榜单](docs/funds.png) · [手机界面](docs/mobile.png) · [评分与数据说明](docs/reference.md) · [跨设备部署](docs/deployment.md) · [验证记录](docs/verification.md)
 
+## 0.3.1 · OpenCode 连接
+
+支持 OpenCode Go 订阅和按量付费两种地址。助手会显示当前服务端模型，自动为每段对话设置会话标识。调用失败时不会切换付费方式。见[本机设置和密钥更换](docs/deployment.md#opencode)。
+
 ## 0.3.0 · 先看证据，再看提醒
 
 - [评分对照](docs/score-review.md)记录了相同行情下旧版与新版的行业构成。沪深 300 现在可按七个主题及细分行业筛选，并可切换「成长」「质量」模型。默认按行业轮选，关闭「行业分散」即可看分数原始排名。

@@ -57,6 +57,23 @@ docker compose stop
 
 默认只有主动使用问答、解读或测试连接时才请求模型。开启「自动解读新提醒」后，每条新事件还会通过服务端配置发起一次请求，可能产生费用。相关指标、代码、问题或近期对话片段会发送给指定模型。自动解读使用事件及其关联证据，结果保存在工作区通知记录。使用共享服务的所有获准访问者都可能调用服务端配置的模型，请限制访问。请勿输入券商账户口令。
 
+### OpenCode
+
+参阅 [OpenCode 接口说明](https://opencode.ai/docs/console/harnesses/) 选择对应的计费方式。以下示例使用 Go 订阅，模型可用性请核对 [Go 模型列表](https://opencode.ai/inference/go/v1/models)。按量付费服务的基础地址为 `https://opencode.ai/inference/openai/v1`。两者需要分别选择，QuantDeck 不会在失败后自动切换。
+
+```ini
+AI_PROTOCOL=chat
+AI_ENDPOINT=https://opencode.ai/inference/go/openai/v1
+AI_MODEL=deepseek-v4.1-flash
+AI_KEY=
+```
+
+填入个人密钥，保存并重启。助手会自动补齐 OpenCode 的 Chat Completions 或 Responses 路径。同一对话复用随机会话标识，清空对话或刷新后重新生成。每次提醒解读使用单独标识。
+
+在 Mac 桌面版通过「文件 → 打开研究数据目录」找到隐藏的 `.env`。按 Command + Shift + 句号显示隐藏文件。更换密钥时只更新 `AI_KEY`，完全退出应用再打开，在「系统设置 → 服务器环境变量」测试连接。旧密钥可在 [OpenCode Console](https://opencode.ai/console) 撤销。请勿将配置文件上传至 GitHub。
+
+同一台电脑的源码服务可只在项目的 `.env` 写入 `AI_CONFIG_FILE="桌面版 .env 的绝对路径"`，重启后读取同一份 AI 设置。这个模式只读取上述四项，不能同时填写单独的 AI 参数。两个服务仍分别管理自选和提醒。请使用仅本人可读写的文件，勿在共享目录或安装包中保存密钥。
+
 ## 通知
 
 运行中的服务每分钟检查一次价格提醒和已订阅榜单的刷新状态，榜单缓存约 6 小时。智能监测每 15 分钟检查一次，收盘简报按北京时间检查。详见[触发条件](assistant.md)。设备睡眠、断网和应用完全退出会中断检查。浏览器系统通知依赖权限、打开的页面和系统调度。即使关闭页面，运行中的后端也会保留站内记录。若需在后台送到自己的消息服务，在 .env 设置 `ALERT_WEBHOOK` 为你控制的完整 HTTPS 接收地址。可选的 `ALERT_WEBHOOK_TOKEN` 会作为 Bearer 凭证发送。新事件触发后会发送原始提醒 JSON，模型解释另存于工作区。

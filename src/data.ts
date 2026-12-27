@@ -54,6 +54,7 @@ export type Workspace = {
   }[]
   webhook: boolean
   serverAI: boolean
+  serverModel?: string
   feeds: { name: string; url: string; enabled: boolean }[]
   alerts: {
     id: string
