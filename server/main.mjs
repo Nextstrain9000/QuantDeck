@@ -1,0 +1,65 @@
+import fs from 'node:fs'
+import express from 'express'
+import {z} from 'zod'
+import {norm} from '../shared/symbol.mjs'
+if(fs.existsSync('.env')) process.loadEnvFile('.env')
+const {db,check,change}=await import('./store.mjs')
+const {news}=await import('./feeds.mjs')
+const {history,quotes,fund}=await import('./markets.mjs')
+const {analyze}=await import('./ai.mjs')
+const app=express()
+const dev=process.argv.includes('--dev'),host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||4173)
+const pass=process.env.ACCESS_PASSWORD
+const local=['localhost','127.0.0.1','::1'].includes(host)
+if(!local && (dev||!pass||pass.length<16))throw Error('远程访问需生产模式与至少 16 位 ACCESS_PASSWORD')
+const state=()=>({...db,serverAI:!!(process.env.AI_ENDPOINT&&process.env.AI_MODEL)})
+app.disable('x-powered-by')
+app.use((req,res,next)=>{
+  res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'})
+  if(!dev)res.set('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'")
+  if(local&&!pass&&!['localhost','127.0.0.1','[::1]'].includes(req.hostname))return res.sendStatus(403)
+  next()
+})
+const attempts=new Map()
+app.use('/api',(req,res,next)=>{
+  res.set('Cache-Control','no-store')
+  if(req.get('x-quantdeck')!=='1'||(req.get('origin')&&new URL(req.get('origin')).host!==req.get('host')))return res.sendStatus(403)
+  if(pass && req.get('authorization')!=='Bearer '+encodeURIComponent(pass)){
+    const count=(attempts.get(req.ip)||0)+1
+    attempts.set(req.ip,count)
+    return res.status(count>15?429:401).json({error:'请验证访问口令'})
+  }
+  next()
+},express.json({limit:'70kb'}))
+setInterval(()=>attempts.clear(),60000).unref()
+app.get('/api/state',(_,res)=>res.json(state()))
+app.post('/api/change',async(req,res)=>{
+ await change(req.body)
+ if(req.body.type==='alert')await check()
+ res.json(state())
+})
+app.post('/api/check',async(_,res)=>{await check();res.json(state())})
+app.get('/api/quotes',async(req,res)=>res.json(await quotes(String(req.query.s).split(',').slice(0,72))))
+app.get('/api/history/:s',async(req,res)=>res.json(await history(norm(req.params.s))))
+app.get('/api/fund/:code',async(req,res)=>res.json(await fund(req.params.code)))
+app.get('/api/news',async(_,res)=>res.json(await news(db.feeds)))
+const aiSchema=z.object({protocol:z.enum(['chat','responses','messages','ollama','server']),endpoint:z.string().max(500),model:z.string().max(120),key:z.string().max(1024),message:z.string().min(1).max(16000)})
+app.post('/api/ai',async(req,res)=>res.json({text:await analyze(aiSchema.parse(req.body))}))
+app.use('/api',(_,res)=>res.sendStatus(404))
+app.use((err,req,res,next)=>{
+  const msg=err instanceof z.ZodError?'请核对输入范围、证券代码和参数':err instanceof SyntaxError||err instanceof TypeError||err.code||err.name==='TimeoutError'?'请求失败，请检查网络、上游数据或 API 服务':err.message
+  res.status(400).json({error:msg})
+})
+if(dev){
+ const vite=await import('vite')
+ const client=await vite.createServer({server:{middlewareMode:true},appType:'spa'})
+ app.use(client.middlewares)
+}else{
+ if(!fs.existsSync('dist/index.html'))throw Error('请先执行 npm run build')
+ app.use(express.static('dist'))
+ app.get('/{*path}',(_,res)=>res.sendFile('index.html',{root:'dist'}))
+}
+app.listen(port,host,()=>console.log('QuantDeck http://'+host+':'+port))
+const tick=()=>{if(db.alerts.some(a=>a.enabled)||db.jobs.some(j=>j.enabled))check().catch(()=>console.warn('监控未完成'))}
+setInterval(tick,60000).unref()
+tick()
