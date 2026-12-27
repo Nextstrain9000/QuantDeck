@@ -94,6 +94,7 @@ export function FundScreen({
   }
   const names = [
     '基金',
+    '条件检查',
     '代码',
     '净值日',
     '申赎状态',
@@ -101,7 +102,6 @@ export function FundScreen({
     '最大回撤 (%)',
     '夏普比率',
     '索提诺比率',
-    '条件检查',
   ]
   return (
     <Panel
@@ -114,6 +114,7 @@ export function FundScreen({
                 names,
                 ...rows.map((r) => [
                   r.name,
+                  r.flags.join('、') || '符合条件',
                   r.code,
                   r.last,
                   r.status,
@@ -121,7 +122,6 @@ export function FundScreen({
                   r.dd,
                   r.sharpe,
                   r.sortino,
-                  r.flags.join('、') || '符合条件',
                 ]),
               ])
             }
@@ -172,7 +172,7 @@ export function FundScreen({
             {rows.filter((r) => !r.flags.length).length} 只符合条件。
           </p>
           <div className="scroll">
-            <table>
+            <table className="screenTable">
               <thead>
                 <tr>
                   {names.map((t) => (
@@ -194,6 +194,11 @@ export function FundScreen({
                         {r.name}
                       </button>
                     </td>
+                    <td>
+                      <span className={r.flags.length ? 'flag' : 'pass'}>
+                        {r.flags.join('、') || '符合条件'}
+                      </span>
+                    </td>
                     <td>{r.code}</td>
                     <td>{r.last}</td>
                     <td>{r.status}</td>
@@ -201,7 +206,6 @@ export function FundScreen({
                     <td>{pct(r.dd)}</td>
                     <td>{fmt(r.sharpe)}</td>
                     <td>{fmt(r.sortino)}</td>
-                    <td>{r.flags.join('、') || '符合条件'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -210,7 +214,8 @@ export function FundScreen({
         </>
       )}
       <p className="fine">
-        初始阈值仅用于演示，可自行调整。筛查检查历史表现和平台申购状态，不判断未来收益或个人适当性。不同基金的最近净值日期可能不同。
+        初始阈值仅用于演示，可自行调整。筛查检查历史表现和平台申购状态，不判断未来收益或个人适当性。不同基金的最近净值日期可能不同。货币基金的日波动很小，按
+        2% 假设年利率测得的风险比率可能出现极值，不宜与股票型基金直接比较。
       </p>
     </Panel>
   )

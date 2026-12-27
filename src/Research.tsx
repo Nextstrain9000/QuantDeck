@@ -590,7 +590,9 @@ export function Funds() {
               <Curve xs={changeSeries(xs)} dates={data.map((d) => d.date)} labels={['累计回报']} />
               <p className="fine">
                 {data[0].date} 至 {b.date} ·{' '}
-                {f.cash ? '按万份收益近似复利，365 日年化' : '按披露日涨幅串联，252 日年化'}
+                {f.cash
+                  ? '按万份收益近似复利，365 日年化。货币基金波动很小，风险比率可能出现极值'
+                  : '按披露日涨幅串联，252 日年化'}
                 ，无风险年利率假设为 2%。
               </p>
             </Panel>

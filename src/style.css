@@ -2209,3 +2209,35 @@ dialog::backdrop {
 .amount span {
   color: var(--second);
 }
+.screenTable .flag,
+.screenTable .pass {
+  font-size: 12px;
+  line-height: 1.7;
+  display: inline-block;
+  white-space: normal;
+  max-width: 164px;
+  min-width: 84px;
+  text-align: left;
+}
+.screenTable .pass {
+  color: var(--blue);
+}
+.screenTable .flag {
+  color: var(--second);
+}
+.screenTable td:first-child .link {
+  white-space: normal;
+  width: 145px;
+}
+.screenTable td:nth-child(5) {
+  white-space: normal;
+  min-width: 150px;
+  max-width: 192px;
+  text-align: left;
+  font-size: 12px;
+}
+.screenTable th:nth-child(2),
+.screenTable td:nth-child(2),
+.screenTable th:nth-child(5) {
+  text-align: left;
+}

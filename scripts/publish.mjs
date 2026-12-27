@@ -1,7 +1,7 @@
 // Create a new private repository only. Never retarget an existing origin or force a push.
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+
 function run(command, args, options = {}) {
   const r = spawnSync(command, args, { encoding: 'utf8', stdio: 'inherit', ...options })
   if (r.status !== 0) throw Error(r.error?.message || command + ' 执行失败。请检查上面的提示。')
@@ -10,11 +10,10 @@ function run(command, args, options = {}) {
 const read = (...args) => run('git', args, { stdio: 'pipe' })
 const cli =
   process.env.GH_EXECUTABLE ||
-  (!spawnSync('gh', ['--version']).error
-    ? 'gh'
-    : existsSync('../../work/gh')
-      ? resolve('../../work/gh')
-      : 'gh')
+  spawnSync('git', ['config', '--local', '--get', 'quantdeck.ghPath'], {
+    encoding: 'utf8',
+  }).stdout?.trim() ||
+  'gh'
 try {
   if (spawnSync(cli, ['--version']).status !== 0)
     throw Error('请先安装 GitHub CLI（https://cli.github.com/）')

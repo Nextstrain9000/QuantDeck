@@ -112,6 +112,8 @@ export async function change(body) {
   }
   switch (a.type) {
     case 'watch':
+      if (a.add && db.watch.length >= 40 && !db.watch.includes(s))
+        throw Error('最多保留 40 个自选，请先移除不再需要的标的。')
       db.watch = db.watch.filter((w) => w !== s)
       if (a.add) db.watch = [s, ...db.watch].slice(0, 40)
       break
