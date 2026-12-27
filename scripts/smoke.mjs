@@ -1,9 +1,31 @@
+import { financials, managerHistory, periodReturns, teamPeers, macro } from '../server/fundamentals.mjs'
 import { search, quotes, history, fund } from '../server/markets.mjs'
 import { constituents } from '../server/constituents.mjs'
 import { news } from '../server/feeds.mjs'
 import assert from 'node:assert/strict'
 const codes = ['sh600519', 'hk00700', 'usAAPL', 'sh000300']
 const probes = {
+  三表与行业: async () => {
+    const r = await financials(['sz300750', 'sh600919'])
+    const f = r.sz300750?.[0],
+      bank = r.sh600919?.[0]
+    assert.ok(f?.sector && [f.roe, f.profit, f.operating, f.debt, f.free].every(Number.isFinite))
+    assert.ok(bank?.bank && bank.free === null)
+    return f.period + ' · ' + f.sector + ' / ' + bank.sector
+  },
+  经理团队: async () => {
+    const teams = await managerHistory('110022'),
+      d = await periodReturns('110022')
+    const current = teams.find((t) => !t.end)
+    assert.ok(current?.team && d?.date && d.rows.length)
+    return current.team + ' · 同类窗口 ' + teamPeers(current, d).length
+  },
+  宏观数据: async () => {
+    const result = await macro()
+    assert.equal(result.length, 4)
+    assert.ok(result.every((x) => Number.isFinite(x.value)))
+    return result.map((m) => m.label + ' ' + m.period).join(' / ')
+  },
   沪深300官方成分: async () => {
     const c = await constituents()
     assert.equal(c.symbols.length, 300)

@@ -1,3 +1,4 @@
+import { QuickResearch, SmartButton } from './Insights'
 import { useState, useEffect, useRef } from 'react'
 import { norm, ticker, currency } from '../shared/symbol.mjs'
 import { operators } from '../shared/engine.mjs'
@@ -32,7 +33,7 @@ export function Switch({ label, value, change }: { label: string; value: boolean
   )
 }
 export function Alerts() {
-  const { db, q, edit, open, toast, inspect, setPage } = useApp()
+  const { db, q, edit, open, toast, inspect, setPage, ask } = useApp()
   const [perm, set] = useState('Notification' in window ? Notification.permission : 'none')
   async function allow() {
     if (!('Notification' in window) || !window.isSecureContext)
@@ -43,6 +44,80 @@ export function Alerts() {
   }
   return (
     <>
+      <Panel
+        title="智能监测"
+        actions={
+          <Button onClick={() => setPage('ai')}>
+            <Sparkles />
+            研究标的
+          </Button>
+        }
+      >
+        <p className="fine">
+          从股票或基金详情开启监测。服务每 15
+          分钟复核已收盘日线或披露净值，首次建立基线，随后提示建仓观察、补仓观察、风险变化、财报更新或团队变更。
+        </p>
+        <div className="listRow">
+          <div>
+            <h3>每日收盘研究简报</h3>
+            <small>
+              北京时间工作日 16:30 后检查当日沪深 300
+              数据，符合覆盖率要求才发送。汇总建仓、补仓、风险与科技成长。
+              {db.lastDaily && '上次 ' + db.lastDaily}
+            </small>
+          </div>
+          <Switch
+            label="每日收盘研究简报"
+            value={db.daily}
+            change={() => edit({ type: 'daily', enabled: !db.daily })}
+          />
+        </div>
+        <div className="listRow">
+          <div>
+            <h3>自动解读新提醒</h3>
+            <small>
+              {db.serverAI
+                ? '开启后，系统将把新提醒和对应证据发送给服务端模型，可能产生费用。解读保存在通知记录中。'
+                : '在 .env 配置服务端模型后可开启。未启用时，规则提醒仍会运行。'}
+            </small>
+          </div>
+          {db.serverAI || db.automatedAI ? (
+            <Switch
+              label="自动解读新提醒"
+              value={db.automatedAI}
+              change={() => edit({ type: 'automatedAI', enabled: !db.automatedAI })}
+            />
+          ) : (
+            <Button onClick={() => setPage('settings')}>连接设置</Button>
+          )}
+        </div>
+        {db.smart.map((r) => (
+          <div className="listRow" key={r.id}>
+            <div>
+              <button className="more" onClick={() => inspect(r.symbol)}>
+                {r.name} · {r.snapshot?.label || '等待复核'}
+              </button>
+              <small>
+                {!r.enabled ? '已暂停' : r.error || r.snapshot?.reason}　
+                {r.checked ? '检查于 ' + stamp(r.checked) : ''}
+              </small>
+            </div>
+            <div className="actions">
+              <Switch
+                label="切换智能监测"
+                value={r.enabled}
+                change={() => edit({ type: 'switch', list: 'smart', id: r.id, enabled: !r.enabled })}
+              />
+              <Icon
+                label="删除智能监测"
+                onClick={() => edit({ type: 'remove', list: 'smart', id: r.id })}
+              >
+                <Trash2 />
+              </Icon>
+            </div>
+          </div>
+        ))}
+      </Panel>
       <Panel
         title="榜单订阅"
         actions={
@@ -164,6 +239,18 @@ export function Alerts() {
                 {e.title}
               </strong>
               <p>{e.body}</p>
+              <button
+                className="more"
+                onClick={() =>
+                  ask(
+                    '请复核这条提醒，关注导致判断失效的证据。',
+                    JSON.stringify({ event: { title: e.title, body: e.body, evidence: e.evidence } }),
+                  )
+                }
+              >
+                AI 复核
+              </button>
+              {e.analysis && <p className="autoAnalysis">{e.analysis}</p>}
               <small>
                 {stamp(e.time)}
                 {e.delivery && ' · Webhook ' + e.delivery}
@@ -570,7 +657,7 @@ export function Settings() {
   )
 }
 export function Assistant() {
-  const { thread, setThread, thinking, ask, ai, setPage, brief } = useApp()
+  const { thread, setThread, thinking, ask, ai, setPage, brief, inspect } = useApp()
   const [draft, set] = useState(''),
     [attach, setAttach] = useState(true)
   const ref = useRef<HTMLDivElement>(null)
@@ -593,7 +680,7 @@ export function Assistant() {
         <div className="actions">
           <button className="more" onClick={() => setPage('settings')}>
             <Settings2 size={15} />
-            {ai.model || '配置模型'}
+            {ai.protocol === 'server' ? '服务端模型' : ai.model || '配置模型'}
           </button>
           <Icon label="清空对话" disabled={thinking} onClick={() => setThread([])}>
             <Trash2 />
@@ -608,10 +695,11 @@ export function Assistant() {
             <div className="aiLogo">
               <Sparkles />
             </div>
-            <h2>想研究哪一类投资机会？</h2>
+            <h2>今天想研究什么？</h2>
+            <QuickResearch />
             <p>未接入模型时可用本地规则查看风险摘要。配置模型后，提问会发送给所选服务。</p>
             <div className="suggestions">
-              {['比较榜单前三名', '解释夏普比率和最大回撤', '哪些风险可能被低估？'].map((s) => (
+              {['寻找科技股机会', '康波与宏观周期', '筛选建仓和补仓观察', '比较榜单前三名'].map((s) => (
                 <button key={s} onClick={() => send(s)}>
                   {s}
                   <ArrowUpRight size={16} />
@@ -632,6 +720,12 @@ export function Assistant() {
                       : 'AI 助手'}
               </small>
               <div>{m.text}</div>
+              {m.target && (
+                <div className="actions wrap evidence3">
+                  <Button onClick={() => inspect(m.target!)}>查看原始资料</Button>
+                  {!m.cash && <SmartButton s={m.target} />}
+                </div>
+              )}
             </div>
           ))
         )}
@@ -657,7 +751,7 @@ export function Assistant() {
         <div className="line">
           <label>
             <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> 附带
-            {brief ? '最近浏览的榜单和风险指标' : '自选行情'}
+            {thread.length ? '当前研究资料' : brief ? '最近浏览的榜单和风险指标' : '自选行情'}
           </label>
           <Button
             className="primary"
@@ -669,7 +763,9 @@ export function Assistant() {
           </Button>
         </div>
       </div>
-      <p className="fine">附带数据时将同时发送最近四条对话。切换连接将清空对话。模型输出请核实。</p>
+      <p className="fine">
+        附带资料时按问题提取代码、财报、行情或宏观数据及最多四条近期对话。模型输出请核实。
+      </p>
     </Panel>
   )
 }

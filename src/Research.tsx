@@ -1,3 +1,4 @@
+import { Insights } from './Insights'
 import { windowBars } from '../shared/rank.mjs'
 import { FundScreen } from './FundScreen'
 import { useState, useEffect } from 'react'
@@ -155,6 +156,7 @@ export function Funds() {
               ]}
             />
           </Panel>
+          <Insights key={s} s={s} />
           <div className="split">
             <Panel
               title="区间收益"
@@ -300,6 +302,7 @@ export function Stock({ s }: { s: string }) {
               AI 解读
             </Button>
           </div>
+          <Insights key={s} s={s} />
           <p className="fine">
             {sub.length > 0 && (
               <>

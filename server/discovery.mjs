@@ -1,3 +1,5 @@
+import { signal } from '../shared/insight.mjs'
+import { financials } from './fundamentals.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -14,7 +16,7 @@ const pools = {
     .map((c) => 'hk' + c),
 }
 const dir = path.join(process.env.DATA_DIR || 'data', 'rank-v2')
-const file = (k) => path.join(dir, k === 'cn' ? 'cn-csi.json' : k + '.json')
+const file = (k) => path.join(dir, k + '-signals.json')
 const map = new Map()
 const expires = 6 * 3600000
 export function parseRank(text) {
@@ -71,19 +73,23 @@ async function run(key, entry) {
   if (!entry.updated) entry.indexDate = index?.date
   if (!names.length) throw Error('未读取到候选')
   entry.total = names.length
+  const financial = key === 'cn' ? financials(index.symbols).catch(() => ({})) : Promise.resolve({})
   const q = {}
   if (stock)
     for (let i = 0; i < names.length; i += 60)
       Object.assign(q, await quotes(names.slice(i, i + 60).map((n) => n.symbol)))
   let cursor = 0
   const data = []
+  const recent = new Map()
   const processOne = async () => {
     while (cursor < names.length) {
       const { symbol, name } = names[cursor++]
       try {
         if (stock && !q[symbol]) continue
         const bars = await limited(() => (stock ? history(symbol) : fundHistory(symbol.slice(1))))
-        const summary = summarize(stock ? completed(symbol, bars) : bars)
+        const full = stock ? completed(symbol, bars) : bars
+        const summary = summarize(full)
+        recent.set(symbol, full.slice(-70))
         if (!summary || Date.now() - Date.parse(summary.date) > 12 * 86400000) continue
         data.push({
           symbol,
@@ -102,6 +108,19 @@ async function run(key, entry) {
     }
   }
   await Promise.all(Array.from({ length: 3 }, processOne))
+  const details = await financial
+  for (const row of data) {
+    if (key === 'cn') row.fin = details[row.symbol]?.[0] || null
+    const t = signal(recent.get(row.symbol), { fin: row.fin, requiresReport: key === 'cn' })
+    row.action = t.label
+  }
+  if (
+    key === 'cn' &&
+    entry.updated &&
+    entry.rows.filter((r) => r.fin).length > 210 &&
+    data.filter((r) => r.fin).length < 210
+  )
+    throw Error('财报覆盖率不足')
   if (data.length < names.length * 0.7 || data.length < entry.rows.length * 0.7)
     throw Error('本轮有效数据不足，请稍后更新')
   entry.indexDate = index?.date

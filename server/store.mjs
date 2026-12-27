@@ -1,3 +1,6 @@
+import { briefing, due } from './briefing.mjs'
+import { research, nextState, changes } from './research.mjs'
+import { analyze } from './ai.mjs'
 import { ruleName, universes, modes, scanTop, isStock } from '../shared/rank.mjs'
 import { discover } from './discovery.mjs'
 import { deliver } from './delivery.mjs'
@@ -22,6 +25,10 @@ export const initial = () => ({
     { name: 'IT之家', url: 'https://www.ithome.com/rss/', enabled: false },
   ],
   alerts: [],
+  smart: [],
+  automatedAI: false,
+  daily: false,
+  lastDaily: '',
   subscriptions: [],
   events: [],
   checked: null,
@@ -36,14 +43,47 @@ function loadState() {
   return db
 }
 export const db = loadState()
+for (const e of db.events)
+  if (e.analysis === '正在生成 AI 解读…') e.analysis = '服务重启中断了解读，请手动复核。'
+for (const r of db.subscriptions)
+  if (r.scope === 'cn' && !r.version) {
+    r.scanned = 0
+    r.version = 3
+  }
 function save() {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   fs.writeFileSync(file + '.tmp', JSON.stringify(db, null, 2), { mode: 0o600 })
   fs.renameSync(file + '.tmp', file)
 }
-function event(title, body) {
+let explanations = Promise.resolve()
+function event(title, body, evidence = null) {
   const record = { id: id(), time: Date.now(), title, body, read: false }
+  if (evidence) record.evidence = evidence
   db.events.unshift(record)
+  if (db.automatedAI && process.env.AI_ENDPOINT && process.env.AI_MODEL) {
+    record.analysis = '正在生成 AI 解读…'
+    explanations = explanations
+      .then(async () => {
+        if (!db.automatedAI || !db.events.includes(record)) {
+          record.analysis = '自动解读已关闭'
+          save()
+          return
+        }
+        try {
+          const text = await analyze({
+            protocol: 'server',
+            message:
+              '根据以下提醒和证据，简述触发原因、一个反例及下一项核验条件。限 180 字，禁止交易指令。' +
+              JSON.stringify({ title, body, evidence }).slice(0, 7500),
+          })
+          record.analysis = text.slice(0, 700)
+        } catch {
+          record.analysis = '自动解读未完成，请检查服务端模型连接。'
+        }
+        save()
+      })
+      .catch(() => console.warn('自动解读记录未能保存'))
+  }
   if (process.env.ALERT_WEBHOOK) {
     record.delivery = '投递中'
     deliver(record)
@@ -62,12 +102,24 @@ const symbol = z
   .max(16)
   .refine((v) => norm(v) === v)
 const edit = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('smart'), symbol }),
+  z.object({ type: z.literal('daily'), enabled: z.boolean() }),
+  z.object({ type: z.literal('automatedAI'), enabled: z.boolean() }),
   z.object({
     type: z.literal('subscribe'),
     scope: z.enum(Object.keys(universes)),
     months: z.union([z.literal(3), z.literal(6), z.literal(12)]),
     mode: z.enum(modes),
     filters: z.object({
+      action: z.enum(['', '建仓观察', '补仓观察', '风险复核', '继续观察']).optional(),
+      sector: z.string().max(35).optional(),
+      theme: z
+        .enum(['', '科技成长', '新能源', '医药医疗', '消费', '先进制造', '资源周期', '金融'])
+        .optional(),
+      diverse: z.boolean().optional(),
+      roe: z.number().nullable().optional(),
+      growth: z.number().nullable().optional(),
+      positive: z.boolean().optional(),
       pe: z.number().positive().nullable(),
       sharpe: z.number().nullable(),
       roi: z.number().nullable(),
@@ -89,12 +141,12 @@ const edit = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('remove'),
-    list: z.enum(['alerts', 'feeds', 'subscriptions']),
+    list: z.enum(['alerts', 'feeds', 'subscriptions', 'smart']),
     id: z.string(),
   }),
   z.object({
     type: z.literal('switch'),
-    list: z.enum(['alerts', 'feeds', 'subscriptions']),
+    list: z.enum(['alerts', 'feeds', 'subscriptions', 'smart']),
     id: z.string(),
     enabled: z.boolean(),
   }),
@@ -109,7 +161,41 @@ export async function change(body) {
     if (q.cash && a.type === 'alert') throw Error('货币基金仅支持研究与自选，价格不代表万份收益')
   }
   switch (a.type) {
+    case 'daily':
+      db.daily = a.enabled
+      break
+    case 'automatedAI':
+      if (a.enabled && !(process.env.AI_ENDPOINT && process.env.AI_MODEL))
+        throw Error('请先配置服务端模型')
+      db.automatedAI = a.enabled
+      break
+    case 'smart': {
+      const d = await research(s)
+      if (d.fund?.cash) throw Error('货币基金不适用均线提醒')
+      if (db.smart.length >= 20) throw Error('最多监测 20 个标的')
+      if (db.smart.some((r) => r.symbol === s)) throw Error('已监测此标的')
+      db.smart.push({
+        id: id(),
+        symbol: s,
+        name: d.name,
+        enabled: true,
+        checked: Date.now(),
+        snapshot: nextState(d),
+      })
+      break
+    }
     case 'subscribe': {
+      if (
+        a.scope !== 'cn' &&
+        (['成长', '质量'].includes(a.mode) ||
+          a.filters.theme ||
+          a.filters.sector ||
+          a.filters.diverse ||
+          a.filters.positive ||
+          a.filters.roe != null ||
+          a.filters.growth != null)
+      )
+        throw Error('该条件仅适用于沪深 300')
       if (!isStock(a.scope) && (a.mode === '价值' || a.filters.pe != null))
         throw Error('基金筛选不支持股票估值')
       if (db.subscriptions.length >= 12) throw Error('最多订阅 12 个榜单')
@@ -120,6 +206,7 @@ export async function change(body) {
         enabled: true,
         title,
         scope: a.scope,
+        version: 3,
         months: a.months,
         mode: a.mode,
         filters: a.filters,
@@ -164,6 +251,10 @@ export async function change(body) {
       if (!item) throw Error('未找到该项，请刷新')
       if (a.list === 'alerts') item.hit = false
       if (a.list === 'subscriptions' && a.enabled && !item.enabled) item.scanned = 0
+      if (a.list === 'smart' && a.enabled && !item.enabled) {
+        item.checked = 0
+        item.snapshot = null
+      }
       item.enabled = a.enabled
       break
     }
@@ -173,13 +264,81 @@ export async function change(body) {
   }
   save()
 }
+let lastAttempt = 0
 let pending
+let checkingSmart = false
+export async function checkSmart(force = false) {
+  if (checkingSmart) return
+  checkingSmart = true
+  try {
+    for (const rule of [...db.smart]) {
+      if (
+        !rule.enabled ||
+        !db.smart.includes(rule) ||
+        (!force && Date.now() - rule.checked < 15 * 60000)
+      )
+        continue
+      try {
+        const d = await research(rule.symbol)
+        if (!rule.enabled || !db.smart.includes(rule)) continue
+        const current = nextState(d)
+        if (rule.snapshot?.date && current.date && current.date < rule.snapshot.date)
+          throw Error('观察日回退')
+        const diff = changes(rule.snapshot, current)
+        if (diff.length) {
+          const t = d.timing
+          const info = [
+            t.date,
+            t.label,
+            ...t.reasons,
+            t.ma20 ? 'MA20 ' + t.ma20 + ' · MA60 ' + t.ma60 + ' · 回撤 ' + t.dd + '%' : '',
+            ...d.notes.slice(0, 2),
+            d.team?.current.team,
+          ].filter(Boolean)
+          event(rule.name + ' · ' + diff.join(' / '), info.join('　'), {
+            symbol: d.symbol,
+            timing: t,
+            fin: d.reports[0],
+            peer: d.peer,
+            team: d.team?.current,
+          })
+        }
+        if (current.state !== 'paused')
+          rule.snapshot = {
+            ...current,
+            period: current.period || rule.snapshot?.period || '',
+            team: current.team || rule.snapshot?.team || '',
+          }
+        rule.error = current.state === 'paused' ? current.reason : ''
+      } catch {
+        rule.error = '数据暂不可用，保留上次状态'
+      }
+      rule.checked = Date.now()
+      save()
+    }
+  } finally {
+    checkingSmart = false
+  }
+}
 export async function check() {
   if (pending) return pending
   pending = monitor().finally(() => (pending = null))
   return pending
 }
 async function monitor() {
+  if (db.daily && due(Date.now(), db.lastDaily)) {
+    const current = discover('cn')
+    if (!current.busy && !current.error) {
+      const report = briefing(current, Date.now())
+      if (report) {
+        db.lastDaily = report.date
+        event(report.title, report.body, report.evidence)
+      } else if (Date.now() - current.updated > 15 * 60000 && Date.now() - lastAttempt > 3600000) {
+        lastAttempt = Date.now()
+        discover('cn', true)
+      }
+    }
+  }
   for (const rule of db.subscriptions) {
     if (!rule.enabled) continue
     const batch = discover(rule.scope)
@@ -198,7 +357,18 @@ async function monitor() {
       const changes = result.entrants.map(
         (r) => r.name + ' (' + r.symbol + ') ' + r.score.toFixed(1) + ' 分 · ' + r.date,
       )
-      event('新进前五 · ' + rule.title, changes.join('，') + '。历史评分，仅供复核。')
+      event('新进前五 · ' + rule.title, changes.join('，') + '。历史评分，仅供复核。', {
+        entrants: result.entrants.map(({ symbol, name, action, fin, score, roi, sharpe, dd }) => ({
+          symbol,
+          name,
+          action,
+          fin,
+          score,
+          roi,
+          sharpe,
+          dd,
+        })),
+      })
     }
   }
   const rules = db.alerts.filter((a) => a.enabled)
@@ -225,6 +395,7 @@ async function monitor() {
           q.change +
           '% · ' +
           q.asOf,
+        { symbol: q.symbol, price: q.price, change: q.change, asOf: q.asOf },
       )
       rule.last = Date.now()
     }

@@ -5,10 +5,11 @@ const webRoot = fileURLToPath(new URL('../dist/', import.meta.url))
 import { z } from 'zod'
 import { norm } from '../shared/symbol.mjs'
 if (fs.existsSync('.env')) process.loadEnvFile('.env')
-const { db, check, change } = await import('./store.mjs')
+const { db, check, change, checkSmart } = await import('./store.mjs')
 const { news } = await import('./feeds.mjs')
 const { history, quotes, fund, search, completed } = await import('./markets.mjs')
 const { discover } = await import('./discovery.mjs')
+const { research, pulse } = await import('./research.mjs')
 const { analyze } = await import('./ai.mjs')
 const app = express()
 const dev = process.argv.includes('--dev'),
@@ -61,6 +62,8 @@ app.use(
   express.json({ limit: '70kb' }),
 )
 setInterval(() => attempts.clear(), 60000).unref()
+app.get('/api/research/:s', async (req, res) => res.json(await research(norm(req.params.s))))
+app.get('/api/pulse', async (req, res) => res.json(await pulse()))
 app.get('/api/discover/:key', (req, res) =>
   res.json(discover(req.params.key, req.query.refresh === '1')),
 )
@@ -71,7 +74,7 @@ app.post('/api/change', async (req, res) => {
   res.json(state())
 })
 app.post('/api/check', async (_, res) => {
-  await check()
+  await Promise.all([check(), checkSmart(true)])
   res.json(state())
 })
 app.get('/api/search', async (req, res) =>
@@ -121,7 +124,8 @@ export const server = app.listen(port, host, () =>
   console.log('QuantDeck http://' + host + ':' + server.address().port),
 )
 const tick = () => {
-  if (db.alerts.some((a) => a.enabled) || db.subscriptions.some((a) => a.enabled))
+  if (db.smart.some((r) => r.enabled)) checkSmart().catch(() => console.warn('智能扫描未完成'))
+  if (db.daily || db.alerts.some((a) => a.enabled) || db.subscriptions.some((a) => a.enabled))
     check().catch(() => console.warn('监控未完成'))
 }
 setInterval(tick, 60000).unref()

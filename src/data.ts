@@ -32,6 +32,18 @@ export type Series = Record<string, Bar[]>
 export type Article = { title: string; source: string; time: number; url: string; intro: string }
 export type Workspace = {
   watch: string[]
+  daily: boolean
+  lastDaily?: string
+  automatedAI: boolean
+  smart: {
+    id: string
+    symbol: string
+    name: string
+    enabled: boolean
+    checked: number
+    error?: string
+    snapshot?: { label: string; date: string; reason: string; period?: string }
+  }[]
   subscriptions: {
     id: string
     title: string
@@ -55,7 +67,16 @@ export type Workspace = {
     asOf?: string
   }[]
 
-  events: { id: string; title: string; body: string; read: boolean; delivery?: string; time: number }[]
+  events: {
+    id: string
+    title: string
+    body: string
+    read: boolean
+    evidence?: { symbol?: string }
+    analysis?: string
+    delivery?: string
+    time: number
+  }[]
   checked: number | null
 }
 export type Fund = {
@@ -77,7 +98,7 @@ export type Fund = {
   updated: string
 }
 export type AI = { protocol: string; model: string; key: string; endpoint: string }
-export type TMsg = { role: string; text: string }
+export type TMsg = { role: string; text: string; target?: string; cash?: boolean }
 export const fmt = (n: number | null | undefined, d = 2) =>
   n == null || !Number.isFinite(n)
     ? '—'

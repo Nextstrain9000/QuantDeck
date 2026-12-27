@@ -1,3 +1,5 @@
+import { Pulse, localInsight, cycleText, buildContext } from './Insights'
+
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -26,6 +28,7 @@ import {
 import '@fontsource-variable/inter/index.css'
 import './style.css'
 import './discovery.css'
+import './insights.css'
 import { Discover, Compare } from './Discover'
 import { Markets, FeedList } from './Overview'
 import { Stock, Funds } from './Research'
@@ -52,7 +55,8 @@ const pages = [
   { id: 'watch', name: '自选行情', icon: ChartCandlestick, view: Markets, group: '投研工具' },
   { id: 'fund', name: '基金查询', icon: FlaskConical, view: Funds },
   { id: 'ai', name: 'AI 投研助手', icon: Sparkles, view: Assistant },
-  { id: 'news', name: '资讯订阅', icon: Newspaper, view: FeedList, group: '市场动态' },
+  { id: 'pulse', name: '宏观与行业', icon: Compass, view: Pulse, group: '市场动态' },
+  { id: 'news', name: '资讯订阅', icon: Newspaper, view: FeedList },
   { id: 'alerts', name: '智能提醒', icon: BellRing, view: Alerts },
   { id: 'settings', name: '系统设置', icon: Settings2, view: Settings },
 ]
@@ -70,14 +74,44 @@ function localSummary(question: string, context: string) {
     return '夏普比率衡量每单位波动对应的超额收益，索提诺比率只计入低于目标的波动。最大回撤记录从历史峰值到随后低点的跌幅。估算采用 2% 年无风险利率。短期年化和近零波动可能产生极值。'
   if (!context) return '请先在系统设置连接模型，或附带榜单数据查看指标摘要。'
   const d = JSON.parse(context)
+  if (d.event)
+    return '提醒复核 · ' + d.event.title + '\n' + d.event.body + '\n请用最新披露和行情核验原条件。'
+  if (d.dossier) return localInsight(d.dossier)
+  if (d.pulse && !d.candidates)
+    return (
+      cycleText(d.pulse) +
+      '\n\n' +
+      d.pulse.sectors
+        .slice(0, 4)
+        .map(
+          (g: { name: string; roi: number; breadth: number }) =>
+            g.name + ' · 近 3 月中位回报 ' + pct(g.roi) + '，趋势向上占比 ' + fmt(g.breadth, 1) + '%',
+        )
+        .join('\n')
+    )
   if (Array.isArray(d.candidates) && d.candidates.length) {
     return [
       d.scope + ' · ' + d.period + ' · ' + d.order,
       d.candidates
         .slice(0, 3)
         .map(
-          (r: { name: string; roi: number; pe: number; dd: number; sharpe: number }) =>
+          (r: {
+            name: string
+            roi: number
+            pe: number
+            dd: number
+            sharpe: number
+            sector?: string
+            roe?: number
+            profitYoY?: number
+            action?: string
+            date?: string
+          }) =>
             r.name +
+            (r.sector ? ' · ' + r.sector : '') +
+            (r.date ? ' · ' + r.date : '') +
+            (r.action ? ' · ' + r.action : '') +
+            (r.roe != null ? '\nROE ' + fmt(r.roe) + '%，利润同比 ' + pct(r.profitYoY) : '') +
             '　回报 ' +
             pct(r.roi) +
             '，夏普 ' +
@@ -87,6 +121,7 @@ function localSummary(question: string, context: string) {
             (r.pe > 0 ? '，市盈率 ' + fmt(r.pe) : ''),
         )
         .join('\n\n'),
+      d.completed === false ? '扫描仍在进行，候选顺序会变动。' : '',
       '这些是历史统计。注意样本范围、估值的行业差异和高回报后的回撤风险。未连接模型，当前只提供本地摘要。',
     ].join('\n\n')
   }
@@ -385,12 +420,14 @@ function App() {
     setModel(a)
     localStorage.setItem('ai', JSON.stringify({ ...a, key: undefined }))
   }
+  const lastEvidence = useRef('')
   async function ask(message: string, data?: string) {
     if (!db || thinking) return
     setPage('ai')
     const ready = ai.protocol === 'server' || !!ai.model
-    const content =
-      data ?? (brief || JSON.stringify({ quotes: db.watch.map((s) => q[s]).filter(Boolean) }))
+    const base =
+      (!message.includes('自选') && brief) ||
+      JSON.stringify({ quotes: db.watch.map((s) => q[s]).filter(Boolean) })
     const prev =
       data === undefined
         ? thread
@@ -400,19 +437,26 @@ function App() {
             .join('\n')
         : ''
     setThread((t) => [...t, { role: 'user', text: message }])
-    if (!ready) {
-      setThread((t) => [...t, { role: 'local', text: localSummary(message, content) }])
-      return
-    }
     think(true)
     try {
+      const content = await buildContext(message, data, base, thread.length ? lastEvidence.current : '')
+      lastEvidence.current = content
+      const evidence = JSON.parse(content || '{}')
+      const contextLink = { target: evidence.dossier?.symbol, cash: evidence.dossier?.fund?.cash }
+      if (!ready) {
+        setThread((t) => [...t, { ...contextLink, role: 'local', text: localSummary(message, content) }])
+        return
+      }
       const res = await api<{ text: string }>('ai', {
         ...ai,
         message: ('对话历史：' + prev + '\n研究材料：' + content + '\n问题：' + message).slice(-15000),
       })
-      setThread((t) => [...t, { role: 'assistant', text: res.text }])
+      setThread((t) => [...t, { ...contextLink, role: 'assistant', text: res.text }])
     } catch (e) {
-      setThread((t) => [...t, { role: 'error', text: err(e) + '。请检查系统设置中的连接。' }])
+      setThread((t) => [
+        ...t,
+        { role: 'error', text: err(e) + (ready ? '。可在系统设置检查模型连接。' : '') },
+      ])
     } finally {
       think(false)
     }
@@ -532,7 +576,7 @@ function App() {
             <div className="serverStatus">
               <i className={online ? '' : 'offline'} />
               <span>{online ? '服务在线' : '服务离线'}</span>
-              <small>v0.2.0</small>
+              <small>v0.3.0</small>
             </div>
           </div>
         </aside>

@@ -31,6 +31,8 @@ import {
   modes,
   windowBars,
 } from '../shared/rank.mjs'
+import { diversify, themes } from '../shared/insight.mjs'
+import type { Financial, Peer } from './Insights'
 import { stats } from '../shared/engine.mjs'
 import { ticker } from '../shared/symbol.mjs'
 import { api, pct, fmt, color, stamp, err, csv, changeSeries, type Bar } from './data'
@@ -45,6 +47,8 @@ type Period = {
   dd: number
 }
 type Candidate = {
+  fin?: Financial | null
+  action?: string
   source?: string
   name: string
   symbol: string
@@ -57,7 +61,8 @@ type Candidate = {
   points: number[]
   periods: Record<number, Period>
 }
-type Row = Candidate & Period & { grades: number[]; score: number }
+type Row = Candidate &
+  Period & { grades: number[]; score: number; roe: number | null; growth: number | null; peer?: Peer }
 type Batch = {
   indexDate?: string
   rows: Candidate[]
@@ -79,10 +84,30 @@ const columns = {
   vol: '年化波动',
   pe: '市盈率',
   trend: '近期趋势',
+  roe: 'ROE',
+  growth: '利润同比',
 }
 type Sort = keyof typeof columns
-const criteria = { pe: '市盈率上限', sharpe: '夏普下限', roi: '回报下限 (%)', dd: '回撤上限 (%)' }
-const cleared = { pe: '', sharpe: '', roi: '', dd: '' }
+const criteria = {
+  roe: 'ROE 下限 (%)',
+  growth: '利润增长下限 (%)',
+  pe: '市盈率上限',
+  sharpe: '夏普下限',
+  roi: '回报下限 (%)',
+  dd: '回撤上限 (%)',
+}
+const cleared = {
+  roe: '',
+  growth: '',
+  positive: false,
+  action: '',
+  sector: '',
+  theme: '',
+  pe: '',
+  sharpe: '',
+  roi: '',
+  dd: '',
+}
 const palette = ['#356bfd', '#8658f9', '#eb922c', '#159aba']
 const peText = (v: number | null) => (v == null ? '—' : v < 0 ? '亏损' : fmt(v))
 const briefRow = (r: Row) => ({
@@ -98,6 +123,16 @@ const briefRow = (r: Row) => ({
   sortino: r.sortino,
   vol: r.vol,
   ma20vs60: r.trend,
+  action: r.action,
+  sector: r.fin?.sector,
+  report: r.fin?.period,
+  roe: r.roe,
+  profitYoY: r.growth,
+  revenueYoY: r.fin?.revenueGrowth,
+  operatingCashCNY: r.fin?.operating,
+  freeCashCNY: r.fin?.free,
+  pb: r.pb,
+  peer: r.peer,
 })
 export function Discover() {
   const { page, setBrief, refreshKey, inspect, toast, db, edit, setPage } = useApp()
@@ -107,13 +142,19 @@ export function Discover() {
   const [mode, style] = useState(() => sessionStorage.getItem(page + 'mode') || '综合')
   const [batch, receive] = useState<Batch>(blank),
     [manual, rescan] = useState(0)
-  const [filters, set] = useState(cleared),
+  const [filters, set] = useState(() => ({
+      ...cleared,
+      theme: scope === 'cn' ? sessionStorage.getItem('openTheme') || '' : '',
+    })),
     [show, expand] = useState(false)
   const [sort, order] = useState<Sort>('score'),
     [asc, reverse] = useState(false)
   const [current, flip] = useState(0),
     [detail, reveal] = useState(''),
     [method, explain] = useState(false)
+  useEffect(() => {
+    if (scope === 'cn') sessionStorage.removeItem('openTheme')
+  }, [scope])
   const lastManual = useRef(0)
   const anchor = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -144,40 +185,56 @@ export function Discover() {
     sessionStorage.setItem(page + 'period', period)
     sessionStorage.setItem(page + 'mode', mode)
   }, [scope, mode, page, period])
-  const w = weights(mode, stocks)
+  const cn = scope === 'cn'
+  const [diverse, spread] = useState(true)
+  const spreadOn = cn && diverse && sort === 'score' && !asc && !filters.sector
+  const sectors = [
+    ...new Set(batch.rows.map((r) => r.fin?.sector).filter((v): v is string => !!v)),
+  ].sort((a, b) => a.localeCompare(b, 'zh'))
+  const w = weights(mode, stocks, cn)
   const ranked = useMemo<Row[]>(
-    () => rank(batch.rows, lengths[period], mode, stocks),
-    [batch.rows, period, mode, stocks],
+    () => rank(batch.rows, lengths[period], mode, stocks, cn),
+    [batch.rows, period, mode, stocks, cn],
   )
   const limits = useMemo(
     () => ({
+      action: filters.action,
+      diverse: spreadOn,
+      sector: filters.sector,
+      theme: filters.theme,
+      positive: filters.positive,
+      growth: filters.growth ? Number(filters.growth) : null,
+      roe: filters.roe ? Number(filters.roe) : null,
       pe: stocks && filters.pe ? Number(filters.pe) : null,
       sharpe: filters.sharpe ? Number(filters.sharpe) : null,
       dd: filters.dd ? Number(filters.dd) : null,
       roi: filters.roi ? Number(filters.roi) : null,
     }),
-    [filters, stocks],
+    [filters, stocks, spreadOn],
   )
   const rule = { type: 'subscribe', scope, mode, months: lengths[period], filters: limits }
   const subscribed = db.subscriptions.some((r) => r.title === ruleName(rule))
   const filtered = useMemo(() => ranked.filter((r) => passes(r, limits)), [ranked, limits])
   const ordered = useMemo(
     () =>
-      [...filtered].sort((a, b) => {
-        const A = a[sort],
-          B = b[sort],
-          aMissing = A == null || (sort === 'pe' && A <= 0),
-          bMissing = B == null || (sort === 'pe' && B <= 0)
-        if (aMissing || bMissing) return Number(aMissing) - Number(bMissing)
-        return (asc ? 1 : -1) * (A - B)
-      }),
-    [filtered, sort, asc],
+      diversify(
+        [...filtered].sort((a, b) => {
+          const A = a[sort],
+            B = b[sort],
+            aMissing = A == null || (sort === 'pe' && A <= 0),
+            bMissing = B == null || (sort === 'pe' && B <= 0)
+          if (aMissing || bMissing) return Number(aMissing) - Number(bMissing)
+          return (asc ? 1 : -1) * (A - B)
+        }),
+        spreadOn,
+      ) as Row[],
+    [filtered, sort, asc, spreadOn],
   )
   const totalPages = Math.max(1, Math.ceil(ordered.length / 20))
   const index = Math.min(totalPages - 1, current)
   const list = ordered.slice(index * 20, index * 20 + 20)
   const effective = Object.values(filters).filter(Boolean).length
-  const model = stocks ? [...modes] : modes.filter((m) => m !== '价值')
+  const model = cn ? [...modes] : stocks ? modes.slice(0, 4) : ['综合', '趋势', '稳健']
   const source =
     scope === 'cn'
       ? '中证指数成分' + (batch.indexDate ? ' ' + batch.indexDate : '') + ' · 腾讯财经报价'
@@ -190,7 +247,10 @@ export function Discover() {
         ? JSON.stringify({
             scope: labels[scope],
             period,
-            order: mode + '模型，按' + columns[sort] + (asc ? '升序' : '降序'),
+            order: spreadOn
+              ? mode + '模型，按行业轮流展示'
+              : mode + '模型，按' + columns[sort] + (asc ? '升序' : '降序'),
+            filters: limits,
             universe: source,
             completed: !batch.busy,
             available: ordered.length,
@@ -198,15 +258,18 @@ export function Discover() {
             candidates: ordered.slice(0, 8).map(briefRow),
           })
         : '',
-    [ordered, scope, period, mode, sort, asc, batch.busy, source],
+    [ordered, scope, period, mode, sort, asc, batch.busy, source, limits, spreadOn],
   )
   useEffect(() => setBrief(context), [context, setBrief])
   useEffect(() => {
     flip(0)
     reveal('')
-  }, [sort, asc, period, scope, mode, filters])
+  }, [sort, asc, period, scope, mode, filters, diverse])
   function sorting(k: Sort) {
-    if (k === sort) reverse(!asc)
+    if (spreadOn && k === 'score') {
+      spread(false)
+      reverse(false)
+    } else if (k === sort) reverse(!asc)
     else {
       order(k)
       reverse(['pe', 'vol'].includes(k))
@@ -221,9 +284,11 @@ export function Discover() {
     flip(i)
     anchor.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
-  const heads: Sort[] = stocks
-    ? ['score', 'roi', 'pe', 'sharpe', 'dd', 'trend']
-    : ['score', 'roi', 'sharpe', 'sortino', 'dd', 'vol']
+  const heads: Sort[] = cn
+    ? ['score', 'roi', 'pe', 'roe', 'growth', 'sharpe', 'dd']
+    : stocks
+      ? ['score', 'roi', 'pe', 'sharpe', 'dd', 'trend']
+      : ['score', 'roi', 'sharpe', 'sortino', 'dd', 'vol']
   const top = [
     {
       row: filtered[0],
@@ -262,6 +327,16 @@ export function Discover() {
         '最大回撤 (%)',
         '年化波动 (%)',
         'MA20 比 MA60 (%)',
+        '行业',
+        '财报期',
+        'ROE (%)',
+        '利润同比 (%)',
+        '营收同比 (%)',
+        '经营现金流 (元)',
+        '自由现金流估算 (元)',
+        '同行中位数',
+        '同行估值指标',
+        '观察状态',
       ],
       ...ordered.map((r) => [
         r.symbol,
@@ -278,6 +353,16 @@ export function Discover() {
         r.dd,
         r.vol,
         r.trend,
+        r.fin?.sector,
+        r.fin?.period,
+        r.roe,
+        r.growth,
+        r.fin?.revenueGrowth,
+        r.fin?.operating,
+        r.fin?.free,
+        r.peer?.median,
+        r.peer?.metric,
+        r.action,
       ]),
     ])
   }
@@ -292,6 +377,7 @@ export function Discover() {
                 key={k}
                 className={scope === k ? 'active' : ''}
                 onClick={() => {
+                  if (k !== 'cn' && ['成长', '质量'].includes(mode)) style('综合')
                   pick(k)
                   rescan(0)
                   clear()
@@ -397,10 +483,71 @@ export function Discover() {
             </Icon>
           </div>
         </header>
+        {cn && (
+          <div className="sectors3">
+            <div className="themeTabs">
+              {['全部行业', ...Object.keys(themes)].map((t, i) => (
+                <button
+                  key={t}
+                  className={filters.theme === (i ? t : '') && !filters.sector ? 'picked' : ''}
+                  onClick={() => set({ ...filters, theme: i ? t : '', sector: '' })}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <div className="actions">
+              <select
+                aria-label="细分行业"
+                value={filters.sector}
+                onChange={(e) => set({ ...filters, sector: e.target.value, theme: '' })}
+              >
+                <option value="">细分行业</option>
+                {sectors.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+              <button
+                className={'spreadToggle ' + (spreadOn ? 'picked' : '')}
+                disabled={!!filters.sector}
+                aria-pressed={spreadOn}
+                onClick={() => {
+                  spread(!spreadOn)
+                  order('score')
+                  reverse(false)
+                }}
+                title="按分数从每个行业各取一只，逐轮展示"
+              >
+                行业分散 {spreadOn ? '✓' : '○'}
+              </button>
+            </div>
+          </div>
+        )}
         {show && (
           <div className="rankFilters">
+            <Field title="观察状态">
+              <select
+                value={filters.action}
+                onChange={(e) => set({ ...filters, action: e.target.value })}
+              >
+                <option value="">不限</option>
+                {['建仓观察', '补仓观察', '风险复核', '继续观察'].map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </Field>
+            {cn && (
+              <label className="cash3">
+                <input
+                  type="checkbox"
+                  checked={filters.positive}
+                  onChange={(e) => set({ ...filters, positive: e.target.checked })}
+                />
+                自由现金流为正
+              </label>
+            )}
             {(Object.keys(criteria) as (keyof typeof criteria)[])
-              .filter((k) => k !== 'pe' || stocks)
+              .filter((k) => (k !== 'pe' || stocks) && (cn || !['growth', 'roe'].includes(k)))
               .map((k) => (
                 <Field key={k} title={criteria[k]}>
                   <input
@@ -423,12 +570,21 @@ export function Discover() {
               ? '截至 ' + (asOf[0] === asOf.at(-1) ? asOf[0] : asOf[0] + ' 至 ' + asOf.at(-1))
               : ''}{' '}
             · 有效 {ranked.length}/{batch.total || '—'}
+            {cn && ' · 财报 ' + ranked.filter((r) => r.fin && !r.fin.stale).length}
           </span>
           <button onClick={() => explain(!method)}>
             {method ? '收起说明' : '如何评分'}
             <ChevronDown size={13} />
           </button>
         </div>
+        {cn &&
+          !batch.busy &&
+          batch.updated > 0 &&
+          ranked.filter((r) => r.fin && !r.fin.stale).length < batch.total * 0.7 && (
+            <div className="notice">
+              本轮财报覆盖率低于 70%，缺失项取中性分。订阅和收盘简报暂缓更新。
+            </div>
+          )}
         {method && (
           <div className="method">
             <b>{mode}模型 · 满分 100，分数不代表预期收益率</b>
@@ -444,9 +600,11 @@ export function Discover() {
             <p>
               按同一范围和期间的有效样本计算百分位，乘以权重求和。趋势为 20 日均价相对 60
               日均价的差幅。回撤幅度和波动越小得分越高。
-              {stocks
-                ? '正市盈率越低估值分越高，亏损或缺失的估值项记零分。跨行业估值不可直接类比，低估值模型容易集中于银行等行业。'
-                : '基金样本经近一年回报预选，存在筛选偏差，无法代表全市场。实际申购状态请查看基金详情。'}{' '}
+              {cn
+                ? '同行中比较正市盈率，金融行业用市净率，至少需要 4 个样本。同行不足或缺失给 50 分，非正估值记 0。按相同报告期比较累计加权 ROE、营收和归母利润同比。普通企业现金分考虑经营现金流覆盖与自由现金流，金融行业取中性 50 分。行业分散按各行业第一名、第二名依次展示，不修改分数。主题可交叉。'
+                : stocks
+                  ? '正市盈率越低估值分越高，亏损或缺失的估值项记零分。跨行业估值不可直接类比，低估值模型容易集中于银行等行业。'
+                  : '基金样本经近一年回报预选，存在筛选偏差，无法代表全市场。实际申购状态请查看基金详情。'}{' '}
               无风险利率假设为年化 2%。缺少完整区间或夏普不可用时不计入。表头可排序，点分数查看分项。
               {batch.updated ? '上次扫描 ' + stamp(batch.updated) : ''}
             </p>
@@ -473,7 +631,7 @@ export function Discover() {
                       <th key={k}>
                         <button className={sort === k ? 'on' : ''} onClick={() => sorting(k)}>
                           {columns[k]}
-                          {sort === k ? asc ? '↑' : '↓' : <ArrowUpDown size={12} />}
+                          {sort === k ? spreadOn ? ' ↻' : asc ? '↑' : '↓' : <ArrowUpDown size={12} />}
                         </button>
                       </th>
                     ))}
@@ -515,7 +673,7 @@ export function Discover() {
         榜单依据历史数据，仅作候选筛查。迷你图展示最近 65 个观察日，表格中红涨绿跌。
         {stocks
           ? '报价与估值来自腾讯财经，日线来自腾讯财经或 Yahoo Finance。复权口径可能不同。'
-          : '点基金名称可查看申购限制、费率与净值。'}
+          : '基金榜仅按净值趋势观察，申购状态、限额和经理评价请在详情核实。'}
       </div>
     </>
   )
@@ -548,7 +706,10 @@ function RankRow({
         <td>
           <button className="link nameCell" title={r.name} onClick={() => inspect(r.symbol)}>
             <strong>{r.name}</strong>
-            <small>{ticker(r.symbol)}</small>
+            <small>
+              {ticker(r.symbol)}
+              {r.fin?.sector ? ' · ' + r.fin.sector : ''}
+            </small>
           </button>
         </td>
         {heads.map((k) => (
@@ -560,6 +721,12 @@ function RankRow({
               </button>
             ) : k === 'pe' ? (
               peText(r.pe)
+            ) : ['roe', 'growth'].includes(k) ? (
+              r[k] == null ? (
+                '—'
+              ) : (
+                fmt(r[k], 1) + '%'
+              )
             ) : ['roi', 'dd', 'trend'].includes(k) ? (
               pct(r[k])
             ) : k === 'vol' ? (
@@ -571,6 +738,7 @@ function RankRow({
         ))}
         <td>
           <Spark values={r.points} c={trend >= 0 ? 'var(--up)' : 'var(--down)'} />
+          <small className="signal3">{r.action}</small>
         </td>
         <td>
           <div className="actions">
@@ -636,6 +804,15 @@ function RankRow({
                 )}
               </div>
               <small>
+                {r.action && <b>{r.action}　</b>}
+                {r.fin && (
+                  <>
+                    财报 {r.fin.period} · {r.fin.sector} · 同行有效 {r.peer?.count} 家 · {r.peer?.metric}{' '}
+                    中位数 {r.peer && r.peer.count >= 4 ? fmt(r.peer.median) : '样本不足'} · 偏离{' '}
+                    {pct(r.peer?.discount)}
+                    <br />
+                  </>
+                )}
                 {r.source || (r.symbol.startsWith('f') ? '天天基金' : '腾讯财经')} · {r.start} 至{' '}
                 {r.date}　·　年化波动 {fmt(r.vol)}%　·　索提诺 {fmt(r.sortino)}　·　最大回撤 {pct(r.dd)}
                 {r.quoteDate ? '　·　估值日 ' + r.quoteDate : ''}

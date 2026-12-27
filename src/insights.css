@@ -1,0 +1,326 @@
+.sectors3,
+.themeTabs,
+.insHead,
+.reportLine,
+.reportLine a,
+.intel3 h3,
+.quick3 form,
+.intel3 summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sectors3,
+.insHead,
+.reportLine {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.sectors3 {
+  margin: 0 var(--pad) 13px;
+  padding-block: 2px 7px;
+  border-bottom: 1px solid var(--line);
+}
+.themeTabs {
+  gap: 4px;
+  white-space: nowrap;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.themeTabs button,
+.spreadToggle,
+.sectors3 select {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--second);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-height: 28px;
+}
+.sectors3 select {
+  height: 32px;
+  max-width: 140px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.themeTabs .picked,
+.themeTabs button:hover,
+.spreadToggle.picked {
+  background: var(--hover);
+  color: var(--blue);
+  font-weight: 600;
+}
+.cash3 {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 5px;
+  min-height: 38px;
+}
+.cash3 input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--blue);
+}
+.rankTable small.signal3 {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--second);
+}
+.rankTable td .spark {
+  height: 22px;
+}
+.contrib {
+  grid-template-columns: repeat(auto-fit, minmax(85px, 1fr));
+}
+.intel3 {
+  border-radius: 16px;
+  padding: 19px var(--pad);
+  background: linear-gradient(110deg, var(--hover), var(--card) 41%);
+  border: 1px solid var(--line);
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.modalBody .intel3 {
+  padding: 16px;
+}
+.intel3 h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.reportLine {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.insHead h3,
+.reportLine a,
+.intel3 summary,
+.macroText a,
+.autoAnalysis {
+  color: var(--blue);
+}
+.intel3 p,
+.macroText {
+  font-size: 13px;
+  color: var(--second);
+  line-height: 1.85;
+}
+.reportLine a,
+.intel3 summary {
+  font-size: 12px;
+  gap: 3px;
+  cursor: pointer;
+  width: fit-content;
+}
+.intel3 summary {
+  list-style: none;
+}
+.intel3 summary::-webkit-details-marker {
+  display: none;
+}
+.intel3 details[open] summary svg {
+  transform: rotate(180deg);
+}
+.intel3 details > * + * {
+  margin-top: 10px;
+}
+.intel3 table {
+  white-space: nowrap;
+}
+.insGrid,
+.macroGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.insGrid div,
+.macroGrid > div {
+  padding: 11px 13px;
+  background: var(--soft);
+  border-radius: 10px;
+  min-width: 0;
+}
+.insGrid small {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+.insGrid b {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.macroGrid {
+  margin: 0 var(--pad);
+}
+.macroGrid > div {
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+.macroGrid .line {
+  margin: 0;
+  padding: 0;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.macroGrid .spark {
+  width: 42%;
+  height: 34px;
+}
+.macroGrid strong {
+  font-size: 24px;
+}
+.macroText {
+  margin: 15px var(--pad) 0;
+}
+.quick3 {
+  width: min(100%, 430px);
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+.quick3 form {
+  width: 100%;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  gap: 4px;
+  background: var(--card);
+}
+.quick3 input,
+.quick3 select {
+  border: none;
+  box-shadow: none;
+  min-width: 0;
+  background: transparent;
+  padding: 0 8px;
+  outline: none;
+}
+.quick3 form:focus-within {
+  border-color: var(--blue);
+}
+.quick3 select {
+  width: 78px;
+  flex-shrink: 0;
+}
+.quick3 input {
+  flex: 1;
+}
+.quick3 .btn {
+  flex-shrink: 0;
+}
+.quick3 .more {
+  font-size: 12px;
+}
+.autoAnalysis {
+  border-left: 2px solid var(--blue);
+  padding-left: 12px;
+  white-space: pre-line;
+}
+@media (max-width: 1000px) {
+  .macroGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .themeTabs {
+    max-width: 100%;
+  }
+}
+@media (max-width: 760px) {
+  .rankHeader > .wrap {
+    flex-wrap: wrap;
+  }
+  .rankHeader .tabs {
+    overflow: auto;
+    max-width: 100%;
+    flex-shrink: 1;
+  }
+  .rankHeader .tabs button {
+    padding: 0 8px;
+    flex-shrink: 0;
+  }
+  .themeTabs button {
+    padding: 6px 9px;
+  }
+  .sectors3 {
+    margin-bottom: 9px;
+  }
+  .sectors3 > .actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .insGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .insGrid div,
+  .macroGrid > div {
+    padding: 10px;
+  }
+  .intel3 {
+    padding: 14px;
+  }
+  .intel3 .btn {
+    font-size: 12px;
+  }
+  .quick3 form {
+    max-width: 100%;
+  }
+  .quick3 input {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .quick3 select {
+    width: 64px;
+    font-size: 12px;
+  }
+  .assistant .intro {
+    width: 100%;
+    gap: 11px;
+    margin: auto 0;
+  }
+  .assistant .messages {
+    padding: 12px;
+  }
+  .assistant .aiLogo {
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+  }
+  .assistant .aiLogo svg {
+    width: 23px;
+  }
+}
+
+.evidence3 {
+  margin-top: 12px;
+  white-space: normal;
+}
+.sectors3 > .actions {
+  flex-wrap: wrap;
+}
+.sectors3 .spreadToggle {
+  padding-right: 7px;
+}
+@media (max-width: 760px) {
+  .rankHeader .tabs button {
+    padding: 0 6px;
+  }
+  .rankHeader .icon {
+    min-width: 25px;
+    width: 25px;
+  }
+  .rankHeader > .wrap > .icon {
+    margin-left: 0;
+  }
+  .intel3 .scroll {
+    max-width: 100%;
+  }
+}
