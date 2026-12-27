@@ -60,11 +60,12 @@ export function FeedList({compact=false}:{compact?:boolean}){
  const [filter,set]=useState('')
  const items=news.filter(a=>(a.title+a.source+a.intro).toLowerCase().includes(filter.toLowerCase())).slice(0,compact?5:120)
  return <Panel title={compact?'市场快讯':'订阅动态'} className="feed" actions={compact?<More onClick={()=>setPage('news')}/>:<label className="searchInput"><Search size={16}/><input placeholder="筛选标题和来源" value={filter} onChange={e=>set(e.target.value)}/></label>}>
+ {!compact&&!!failed.length&&<p className="fine error">读取失败 · {failed.join('、')}</p>}
  <div className={'stories '+(compact?'short':'')}>{items.map(a=><a href={a.url} key={a.url} rel="noopener noreferrer" target="_blank">
  <small>{a.time?compact?time(a.time):stamp(a.time):'—'}<span>{a.source}</span></small>
  <strong>{a.title}{!compact&&<ExternalLink size={13}/>}</strong>{!compact&&a.intro&&<p>{a.intro}</p>}</a>)}</div>
  {!items.length&&<Empty busy={newsBusy}>{newsBusy?'正在更新资讯':filter?'没有匹配的资讯':'暂无可用的订阅内容'}{!newsBusy&&!filter&&<Button onClick={()=>open({type:'feed'})}>订阅管理</Button>}</Empty>}
- {!compact&&!!failed.length&&<p className="fine">读取失败 · {failed.join('、')}</p>}</Panel>
+ </Panel>
 }
 export function Holdings(){
  const {db,p,open,edit,inspect}=useApp()

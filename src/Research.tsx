@@ -1,5 +1,6 @@
 import {useState,useEffect} from 'react'
 import {Play,Pause,Trash2,Sparkles,Download,ExternalLink,Star,Search,FlaskConical,BellPlus,ChevronRight} from 'lucide-react'
+import {Candles} from './Candles'
 import {norm,ticker,currency} from '../shared/symbol.mjs'
 import {stats,defaults,strategies,backtest,rsi,avg} from '../shared/engine.mjs'
 import {api,err,color,fmt,pct,price,stamp,csv,changeSeries,type Config,type Fund,type Bar,type Trade} from './data'
@@ -21,7 +22,16 @@ export function Jobs(){
  {j.error&&<p className="error">{j.error}</p>}</div>)}
  {!db.jobs.length&&<Empty>运行回测后，可开启独立的自动模拟账户。</Empty>}</Panel>
 }
-type Result={cfg:Config,s:string,result:ReturnType<typeof backtest>}
+type Result={cfg:Config,s:string,bars:Bar[],result:ReturnType<typeof backtest>}
+function Compare({run}:{run:Result}){
+ const [tab,choose]=useState('策略对比')
+ return <Panel title="风险分析" actions={<Tabs value={tab} options={['策略对比','回撤曲线']} onChange={choose}/>}>
+ {tab==='策略对比'?<><div className="scroll"><table><thead><tr>{['策略','累计回报','相对买入持有','最大回撤','夏普比率','索提诺比率','平仓胜率','交易次数'].map(t=><th key={t}>{t}</th>)}</tr></thead>
+ <tbody>{Object.entries(stratNames).map(([kind,name])=>{
+  const r=backtest(run.bars,{...run.cfg,kind})
+  return <tr key={kind}><td>{name}{kind===run.cfg.kind?' · 当前':''}</td><td className={color(r.stats.roi)}>{pct(r.stats.roi)}</td><td>{fmt(r.stats.roi-r.baseStats.roi)} 个百分点</td><td>{pct(r.stats.dd)}</td><td>{fmt(r.stats.sharpe)}</td><td>{fmt(r.stats.sortino)}</td><td>{r.win==null?'—':fmt(r.win)+'%'}</td><td>{r.trades.length}</td></tr>
+ })}</tbody></table></div><p className="fine">四种策略共用样本、仓位、止损与费用。相对回报以同期标的全额持有、不含费用的价格涨跌为基准。比较结果仅反映该历史区间。</p></>:<Curve xs={run.result.stats.drawdowns} base={run.result.baseStats.drawdowns} dates={run.result.dates} labels={['策略回撤','基准回撤']}/>}</Panel>
+}
 export function Strategy(){
  const {symbol,edit,ask,setPage}=useApp()
  const [cfg,setCfg]=useState<Config>({...defaults})
@@ -34,7 +44,7 @@ export function Strategy(){
   if(cfg.fast>=cfg.slow)return setError('短周期必须小于长周期')
   setBusy(true);setError('')
   try{const bars=await api<Bar[]>('history/'+s)
-    setRun({cfg,s,result:backtest(bars,cfg)})
+    setRun({cfg,s,bars,result:backtest(bars,cfg)})
   }catch(e){setError(err(e))}finally{setBusy(false)}
  }
  useEffect(()=>{calculate()},[])
@@ -63,7 +73,7 @@ export function Strategy(){
  {!valid&&<small>参数已修改，请重新回测。</small>}</div></Panel>
  <Panel title="净值表现" actions={<small>策略 {pct(m.roi)}　/　买入持有 {pct(r.baseStats.roi)}</small>}><Curve xs={changeSeries(r.values)} base={changeSeries(r.base)} dates={r.dates} labels={['策略','买入持有']}/><p className="fine">蓝线为策略，虚线为同期标的价格回报。前一日信号于次日收盘模拟成交，按比例手续费，允许小数份额，无滑点、税费和流动性约束。最后一根日线可能尚未收盘。历史表现不代表未来。</p></Panel></>:<Panel title="回测结果"><Empty busy={busy}>{busy?'读取历史日线…':'请检查代码与参数后重试'}</Empty></Panel>}
  </div></div>
- {r&&<Panel title={'成交流水 · '+r.trades.length} actions={<Button onClick={()=>csv('模拟交易',[['日期','方向','价格','数量','费用','平仓盈亏'],...r.trades.map((t:Trade)=>[t.date,tradeLabel[t.action],t.price,t.qty,t.fee,t.pnl])])}><Download/>导出 CSV</Button>}><Trades trades={r.trades}/></Panel>}
+ {run&&<Compare run={run}/>}{r&&<Panel title={'成交流水 · '+r.trades.length} actions={<Button onClick={()=>csv('模拟交易',[['日期','方向','价格','数量','费用','平仓盈亏'],...r.trades.map((t:Trade)=>[t.date,tradeLabel[t.action],t.price,t.qty,t.fee,t.pnl])])}><Download/>导出 CSV</Button>}><Trades trades={r.trades}/></Panel>}
  </>
 }
 export function Funds(){
@@ -96,14 +106,14 @@ export function Funds(){
 }
 export function Stock({s}:{s:string}){
  const {q,series,load,db,edit,open,setPage,ask}=useApp()
- const [range,set]=useState('近3月')
+ const [range,set]=useState('近3月'),[mode,choose]=useState('走势')
  const r=q[s],bars=series[s]||[],sub=bars.slice(-periods[range]),xs=bars.map(b=>b.price),m=stats(sub.map(b=>b.price)),has=db.watch.includes(s)
  useEffect(()=>{load(s)},[s])
  return <Modal title={(r?.name||ticker(s))+' · '+ticker(s)} wide>
  {r?<><div className="line"><strong className={'big '+color(r.change)}>{price(r)}　{pct(r.change)}</strong><small>{r.currency} · {r.asOf}</small></div>
  <Metrics items={[[ '开盘',fmt(r.open)],['最高',fmt(r.high)],['最低',fmt(r.low)],['昨收',fmt(r.prev)]]}/>
- <div className="line"><h3>历史价格</h3><Tabs options={Object.keys(periods)} value={range} onChange={set}/></div>
- {bars.length?<Curve xs={sub.map(b=>b.price)} dates={sub.map(b=>b.date)} unit="" labels={['收盘']}/>:<Empty busy={!series[s]}>{series[s]?'暂无历史数据':'读取日线…'}</Empty>}
+ <div className="line"><Tabs options={['走势','日 K']} value={mode} onChange={choose}/><Tabs options={Object.keys(periods)} value={range} onChange={set}/></div>
+ {bars.length?mode==='日 K'?<Candles bars={bars} count={periods[range]}/>:<Curve xs={sub.map(b=>b.price)} dates={sub.map(b=>b.date)} unit="" labels={['收盘']}/>:<Empty busy={!series[s]}>{series[s]?'暂无历史数据':'读取日线…'}</Empty>}
  {!!bars.length&&<Metrics items={[[ '区间收益',pct(m.roi)],['最大回撤',pct(m.dd)],['MA20',xs.length>=20?fmt(avg(xs.slice(-20))):'—'],['RSI14',xs.length>=15?fmt(rsi(xs)):'—']]}/>}
  <div className="actions wrap"><Button onClick={()=>edit({type:'watch',symbol:s,add:!has},has?'已移除':'已加入自选')}><Star fill={has?'currentColor':'none'}/>{has?'已自选':'加入自选'}</Button>
  <Button onClick={()=>open({type:'alert',s})}><BellPlus/>提醒</Button><Button onClick={()=>{open(null);setPage('strategy')}}><FlaskConical/>策略回测</Button>

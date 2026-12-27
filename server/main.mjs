@@ -5,7 +5,7 @@ import {norm} from '../shared/symbol.mjs'
 if(fs.existsSync('.env')) process.loadEnvFile('.env')
 const {db,check,change}=await import('./store.mjs')
 const {news}=await import('./feeds.mjs')
-const {history,quotes,fund}=await import('./markets.mjs')
+const {history,quotes,fund,search}=await import('./markets.mjs')
 const {analyze}=await import('./ai.mjs')
 const app=express()
 const dev=process.argv.includes('--dev'),host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||4173)
@@ -24,6 +24,7 @@ const attempts=new Map()
 app.use('/api',(req,res,next)=>{
   res.set('Cache-Control','no-store')
   if(req.get('x-quantdeck')!=='1'||(req.get('origin')&&new URL(req.get('origin')).host!==req.get('host')))return res.sendStatus(403)
+  if(pass && (attempts.get(req.ip)||0)>15)return res.status(429).json({error:'尝试次数过多，请一分钟后重试'})
   if(pass && req.get('authorization')!=='Bearer '+encodeURIComponent(pass)){
     const count=(attempts.get(req.ip)||0)+1
     attempts.set(req.ip,count)
@@ -39,7 +40,8 @@ app.post('/api/change',async(req,res)=>{
  res.json(state())
 })
 app.post('/api/check',async(_,res)=>{await check();res.json(state())})
-app.get('/api/quotes',async(req,res)=>res.json(await quotes(String(req.query.s).split(',').slice(0,72))))
+app.get('/api/search',async(req,res)=>res.json(await search(req.query.q,req.query.type==='fund')))
+app.get('/api/quotes',async(req,res)=>res.json(await quotes(String(req.query.s).split(',').slice(0,108))))
 app.get('/api/history/:s',async(req,res)=>res.json(await history(norm(req.params.s))))
 app.get('/api/fund/:code',async(req,res)=>res.json(await fund(req.params.code)))
 app.get('/api/news',async(_,res)=>res.json(await news(db.feeds)))

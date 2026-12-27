@@ -118,14 +118,14 @@ function App(){
  const refresh=()=>{market(true);fetchNews();api<Workspace>('check',{}).then(update).catch(e=>toast(err(e)))}
  const inspect=(s:string)=>{select(s);if(s.startsWith('f'))setPage('fund');else{open({type:'stock',s});load(s,true)}}
  const p=useMemo(()=>db?portfolio(db,q,series):null,[db,q,series])
- const setAI=(a:AI)=>{setModel(a);localStorage.setItem('ai',JSON.stringify({...a,key:undefined}))}
+ const setAI=(a:AI)=>{setThread([]);setModel(a);localStorage.setItem('ai',JSON.stringify({...a,key:undefined}))}
  async function ask(message:string,data?:string){
   if(!p||!db||thinking)return
   setPage('ai')
   const brief={portfolio:db.demo?'模拟示例':'当前持仓回算',allocation:p.alloc.map(a=>[a.name,a.pct]),positions:p.rows.map(r=>[r.name,r.qty*r.price/p.asset]),from:p.dates[0],to:p.dates.at(-1),...p.metrics,drawdowns:undefined}
   const ready=ai.protocol==='server'||!!ai.model
   const content=data??JSON.stringify(brief)
-  const prev=thread.slice(-4).map(m=>m.role+' '+m.text.slice(0,600)).join('\n')
+  const prev=data===undefined?thread.slice(-4).map(m=>m.role+' '+m.text.slice(0,600)).join('\n'):''
   setThread(t=>[...t,{role:'user',text:message}])
   if(!ready){setThread(t=>[...t,{role:'local',text:localSummary(p,message,data)}]);return}
   think(true)

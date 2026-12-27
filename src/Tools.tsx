@@ -28,21 +28,31 @@ export function Alerts(){
 function SearchBox(){
  const {inspect,db,edit,q}=useApp()
  const [query,set]=useState(''),[type,choose]=useState('股票 / ETF')
+ const [found,resultsFor]=useState<{symbol:string,name:string}[]>([]),[looking,spin]=useState(false)
+ useEffect(()=>{
+   let live=true
+   resultsFor([])
+   if(!query.trim()){spin(false);return}
+   spin(true)
+   const timer=setTimeout(()=>api<{symbol:string,name:string}[]>('search?type='+(type==='基金'?'fund':'stock')+'&q='+encodeURIComponent(query.trim()))
+     .then(rows=>{if(live)resultsFor(rows)}).catch(()=>{}).finally(()=>{if(live)spin(false)}),300)
+   return()=>{live=false;clearTimeout(timer)}
+ },[query,type])
  const symbolsByName:Record<string,string>=Object.fromEntries([...Object.entries(symbols),...Object.entries(q).filter(([,v])=>v).map(([k,v])=>[v.name,k])])
  const v=query.trim(),raw=type==='基金'&&/^\d{6}$/.test(v)?'f'+v:norm(v)
  const hits=Object.entries(symbolsByName).filter(([name,s])=>type==='基金'===s.startsWith('f')&&(name.includes(v)||s.toLowerCase().includes(v.toLowerCase()))).map(([,s])=>s)
- const results=[...new Set([...hits,...(raw&&v&&!/[\u4e00-\u9fa5]/.test(v)?[raw]:[])])].slice(0,10)
+ const results=[...new Set([...(raw&&v&&(!isNaN(Number(v))||v===v.toUpperCase()||v===raw)?[raw]:[]),...found.map(r=>r.symbol),...hits,...(raw&&v?[raw]:[])])].slice(0,10)
  return <Modal title="搜索标的"><Tabs options={['股票 / ETF','基金']} value={type} onChange={choose}/>
- <form className="searchInput" onSubmit={e=>{e.preventDefault();if(results[0])inspect(results[0])}}><Search/><input autoFocus placeholder={type==='基金'?'基金代码或常用名称':'600519、00700、AAPL 或常用名称'} value={query} onChange={e=>set(e.target.value)}/></form>
+ <form className="searchInput" onSubmit={e=>{e.preventDefault();if(results[0])inspect(results[0])}}><Search/><input autoFocus placeholder={type==='基金'?'基金代码、公司或简称':'600519、00700、AAPL 或名称'} value={query} onChange={e=>set(e.target.value)}/></form>
  <div className="searchList">{results.map(s=>{const has=db.watch.includes(s)
- return <div className="listRow" key={s}><button onClick={()=>inspect(s)}><strong>{q[s]?.name||Object.keys(symbolsByName).find(k=>symbolsByName[k]===s)||'查询 '+ticker(s)}</strong><small>{ticker(s)} · {s.startsWith('f')?'基金':s.slice(0,2).toUpperCase()}</small></button><Icon label={has?'移除自选':'加入自选'} onClick={()=>edit({type:'watch',symbol:s,add:!has},has?'已移除':'已加入自选')}><Star color={has?'#f5aa24':undefined} fill={has?'#f5aa24':'none'}/></Icon></div>})}
- {!results.length&&<Empty>请尝试完整代码。深市可加 sz，沪市可加 sh。</Empty>}</div></Modal>
+ return <div className="listRow" key={s}><button onClick={()=>inspect(s)}><strong>{q[s]?.name||found.find(v=>v.symbol===s)?.name||Object.keys(symbolsByName).find(k=>symbolsByName[k]===s)||'查询 '+ticker(s)}</strong><small>{ticker(s)} · {s.startsWith('f')?'基金':s.slice(0,2).toUpperCase()}</small></button><Icon label={has?'移除自选':'加入自选'} onClick={()=>edit({type:'watch',symbol:s,add:!has},has?'已移除':'已加入自选')}><Star color={has?'#f5aa24':undefined} fill={has?'#f5aa24':'none'}/></Icon></div>})}
+ {looking&&<small>正在查询名称与代码…</small>}{!looking&&!results.length&&<Empty>请尝试完整代码。深市可加 sz，沪市可加 sh。</Empty>}</div></Modal>
 }
 function Entry({d}:{d:Dialog}){
  const {edit,q,db,open}=useApp()
  const current=db.positions.find(p=>p.symbol===d.s)
  const pos=d.type==='position'
- const [code,set]=useState(d.s||''),[kind,choose]=useState(current?.category||(d.s?.startsWith('f')?'场外基金':d.s&&/^(sh5|sz1)/.test(d.s)?'场内基金':'股票'))
+ const [code,set]=useState(d.s?.startsWith('f')&&pos?d.s.slice(1):d.s||''),[kind,choose]=useState(current?.category||(d.s?.startsWith('f')?'场外基金':d.s&&/^(sh5|sz1)/.test(d.s)?'场内基金':'股票'))
  const [op,select]=useState('above'),[busy,setBusy]=useState(false)
  const s=(kind==='场外基金'||kind==='债券基金')&&/^\d{6}$/.test(code)?'f'+code:norm(code)
  async function save(e:React.FormEvent<HTMLFormElement>){
@@ -55,7 +65,7 @@ function Entry({d}:{d:Dialog}){
  }
  return <Modal title={pos?(current?'编辑持仓':'添加持仓'):'创建提醒'}>
  <form className="form" onSubmit={save}>
- {pos&&<Field title="资产类别"><select value={kind} onChange={e=>choose(e.target.value)}>{['股票','场内基金','场外基金','债券基金','其他'].map(v=><option key={v}>{v}</option>)}</select></Field>}
+ {pos&&<Field title="资产类别"><select disabled={!!current} value={kind} onChange={e=>choose(e.target.value)}>{['股票','场内基金','场外基金','债券基金','其他'].map(v=><option key={v}>{v}</option>)}</select></Field>}
  <Field title={pos?'人民币标的代码':'标的代码 · 场外基金加 f 前缀'}><input autoFocus required list="securities" placeholder={pos?'如 600519 或 510300':'如 600519、00700、AAPL、f110022'} value={code} readOnly={!!current} onChange={e=>set(e.target.value.trim())}/></Field>
  <datalist id="securities">{db.watch.map(t=><option key={t} value={t}>{nameOf(t,q)}</option>)}</datalist>
  {s&&q[s]&&<small>{q[s].name} · {q[s].currency} {price(q[s])} · {q[s].asOf}</small>}

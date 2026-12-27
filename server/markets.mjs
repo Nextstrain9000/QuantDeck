@@ -70,3 +70,24 @@ export function completed(symbol,bars,now=new Date()){
  const [day,time]=parts.split(' ')
  return bars.filter(b=>b.date<day || (b.date===day && time>=(us||hk?'16:15':'15:15')))
 }
+export async function search(query,funds=false){
+ const q=String(query||'').trim()
+ if(!q||q.length>28||!/^[\p{Script=Han}A-Za-z0-9 ._-]+$/u.test(q))return []
+ const encoded=encodeURIComponent(q)
+ return memo('search'+funds+q,600000,async()=>{
+  if(funds){
+    const body=await json('https://fundsuggest.eastmoney.com/FundSearch/api/FundSearchAPI.ashx?m=1&key='+encoded)
+    return (body.Datas||[]).filter(item=>item.CATEGORYDESC==='基金'&&/^\d{6}$/.test(item.CODE)&&item.NAME)
+      .map(item=>({name:item.NAME,symbol:'f'+item.CODE})).slice(0,12)
+  }
+  const body=await get('https://smartbox.gtimg.cn/s3/?v=2&q='+encoded+'&t=all','gbk')
+  const content=body.match(/^v_hint="(.*)";?\s*$/)?.[1]?.replace(/\\u([a-fA-F\d]{4})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16)))
+  if(!content)return []
+  return content.split('^').flatMap(row=>{
+    const [market,raw,name]=row.split('~')
+    if(!name||!['sh','sz','hk','us','bj'].includes(market))return []
+    const symbol=norm(market+raw.toUpperCase().replace(/\.(OQ|N|AM)$/,''))
+    return symbol?[{symbol,name}]:[]
+  }).slice(0,12)
+ })
+}

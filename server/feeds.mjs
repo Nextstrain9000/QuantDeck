@@ -20,5 +20,9 @@ export async function news(feeds){
  const list=feeds.filter(f=>f.enabled)
  const res=await Promise.allSettled(list.map(f=>memo('rss'+f.url+f.name,300000,async()=>parseFeed(await external(f.url),f.name))))
  const items=res.flatMap(r=>r.status==='fulfilled'?r.value:[]).sort((a,b)=>b.time-a.time)
- return {items:[...new Map(items.map(i=>[i.url,i])).values()],failed:list.filter((_,i)=>res[i].status==='rejected').map(f=>f.name)}
+ return {items:[...new Map(items.map(i=>[i.url,i])).values()],failed:res.flatMap((r,i)=>{
+  if(r.status==='fulfilled')return []
+  const e=r.reason
+  return [list[i].name+'（'+(e.code||e.name==='TimeoutError'?'连接失败或超时':e.message.slice(0,60))+'）']
+ })}
 }

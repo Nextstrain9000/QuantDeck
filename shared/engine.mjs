@@ -3,7 +3,7 @@ export const defaults = { kind:'ma', fast:10, slow:30, capital:100000, fee:5, al
 export const sum = xs => xs.reduce((a,b)=>a+b,0)
 export const avg = xs => xs.length ? sum(xs) / xs.length : 0
 export function stats(prices, rf = 0.02, annual = 252) {
-  const n = prices.length-1
+  const n = Math.max(0,prices.length-1)
   const returns = prices.slice(1).map((p,i)=>p/prices[i]-1)
   const excess = avg(returns) - (Math.pow(1+rf,1/annual)-1)
   const mean = avg(returns)

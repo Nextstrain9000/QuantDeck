@@ -16,7 +16,7 @@ export function publicUrl(value){
   return url
 }
 // Resolve once and pin the public address so a change in DNS cannot redirect to local services.
-export async function external(value,body,headers={}){
+export async function external(value,body,headers={},hops=0){
   const url=publicUrl(value)
   const addrs=await lookup(url.hostname,{all:true})
   const addr=addrs.find(a=>a.family===4 && ipaddr.process(a.address).range()==='unicast')
@@ -24,6 +24,11 @@ export async function external(value,body,headers={}){
   return new Promise((resolve,reject)=>{
     const req=https.request(url,{headers:{...agentHeaders,...headers},method:body?'POST':'GET',family:4,agent:false,
       lookup:(_,opts,cb)=>opts.all?cb(null,[addr]):cb(null,addr.address,4),signal:AbortSignal.timeout(body?65000:11000)},res=>{
+      if(!body&&hops<3&&[301,302,303,307,308].includes(res.statusCode)&&res.headers.location){
+        res.resume()
+        try{resolve(external(new URL(res.headers.location,url).href,undefined,{},hops+1))}catch(e){reject(e)}
+        return
+      }
       if(res.statusCode!==200){res.resume();reject(Error('远端返回 HTTP '+res.statusCode+'，请检查网址与认证信息'));return}
       let size=0; const chunks=[]
       res.on('data',chunk=>{size+=chunk.length;if(size>3000000){res.destroy(Error('远端响应过大'));return} chunks.push(chunk)})
