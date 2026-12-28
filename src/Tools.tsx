@@ -1,22 +1,10 @@
-import { QuickResearch, SmartButton } from './Insights'
-import { useState, useEffect, useRef } from 'react'
+import { FollowUp } from './FollowUp'
+import { Connections } from './Connections'
+import { useState, useEffect } from 'react'
 import { norm, ticker, currency } from '../shared/symbol.mjs'
 import { operators } from '../shared/engine.mjs'
-import {
-  Trash2,
-  ArrowUpRight,
-  Settings2,
-  Plus,
-  BellRing,
-  Sparkles,
-  ArrowUp,
-  Search,
-  Star,
-  ChevronRight,
-  Rss,
-  LoaderCircle,
-} from 'lucide-react'
-import { err, price, stamp, api, nameOf, symbols, presets, type AI } from './data'
+import { Trash2, Plus, BellRing, Sparkles, Search, Star, ChevronRight, Rss } from 'lucide-react'
+import { price, stamp, api, nameOf, symbols } from './data'
 import { useApp, Modal, Empty, Panel, Field, Icon, Button, Tabs, type Dialog } from './ui'
 const ops: Record<string, string> = operators
 export function Switch({ label, value, change }: { label: string; value: boolean; change: () => void }) {
@@ -33,7 +21,13 @@ export function Switch({ label, value, change }: { label: string; value: boolean
   )
 }
 export function Alerts() {
-  const { db, q, edit, open, toast, inspect, setPage, ask } = useApp()
+  const { db, ai, q, edit, open, toast, inspect, setPage, ask } = useApp()
+  const deviceId = db.automatedAI
+    ? db.autoDeviceId
+    : ai.protocol === 'device' || !db.serverAI
+      ? db.device?.id
+      : undefined
+  const model = deviceId ? db.device?.model : db.serverModel
   const [perm, set] = useState('Notification' in window ? Notification.permission : 'none')
   async function allow() {
     if (!('Notification' in window) || !window.isSecureContext)
@@ -76,45 +70,56 @@ export function Alerts() {
           <div>
             <h3>自动解读新提醒</h3>
             <small>
-              {db.serverAI
-                ? '开启后，系统将把新提醒和对应证据发送给服务端模型，可能产生费用。解读保存在通知记录中。'
-                : '在 .env 配置服务端模型后可开启。未启用时，规则提醒仍会运行。'}
+              {model
+                ? '开启后，新提醒和对应证据将发送给 ' +
+                  model +
+                  '，可能产生费用。切换对话模型不会更改此项。'
+                : '请先在桌面端保存连接或配置默认模型。规则提醒可独立运行。'}
             </small>
           </div>
-          {db.serverAI || db.automatedAI ? (
+          {model || db.automatedAI ? (
             <Switch
               label="自动解读新提醒"
               value={db.automatedAI}
-              change={() => edit({ type: 'automatedAI', enabled: !db.automatedAI })}
+              change={() =>
+                edit({
+                  type: 'automatedAI',
+                  enabled: !db.automatedAI,
+                  deviceId: db.automatedAI ? undefined : deviceId,
+                })
+              }
             />
           ) : (
             <Button onClick={() => setPage('settings')}>连接设置</Button>
           )}
         </div>
         {db.smart.map((r) => (
-          <div className="listRow" key={r.id}>
-            <div>
-              <button className="more" onClick={() => inspect(r.symbol)}>
-                {r.name} · {r.snapshot?.label || '等待复核'}
-              </button>
-              <small>
-                {!r.enabled ? '已暂停' : r.error || r.snapshot?.reason}　
-                {r.checked ? '检查于 ' + stamp(r.checked) : ''}
-              </small>
+          <div className="tracked" key={r.id}>
+            <div className="listRow">
+              <div>
+                <button className="more" onClick={() => inspect(r.symbol)}>
+                  {r.name} · {r.snapshot?.label || '等待复核'}
+                </button>
+                <small>
+                  {!r.enabled ? '已暂停' : r.error || r.snapshot?.reason}　
+                  {r.checked ? '检查于 ' + stamp(r.checked) : ''}
+                </small>
+              </div>
+              <div className="actions">
+                <Switch
+                  label="切换智能监测"
+                  value={r.enabled}
+                  change={() => edit({ type: 'switch', list: 'smart', id: r.id, enabled: !r.enabled })}
+                />
+                <Icon
+                  label="删除智能监测"
+                  onClick={() => edit({ type: 'remove', list: 'smart', id: r.id })}
+                >
+                  <Trash2 />
+                </Icon>
+              </div>
             </div>
-            <div className="actions">
-              <Switch
-                label="切换智能监测"
-                value={r.enabled}
-                change={() => edit({ type: 'switch', list: 'smart', id: r.id, enabled: !r.enabled })}
-              />
-              <Icon
-                label="删除智能监测"
-                onClick={() => edit({ type: 'remove', list: 'smart', id: r.id })}
-              >
-                <Trash2 />
-              </Icon>
-            </div>
+            <FollowUp rule={r} />
           </div>
         ))}
       </Panel>
@@ -526,103 +531,13 @@ export function Dialogs({ d }: { d: Dialog }) {
     </Modal>
   )
 }
-const protocols: Record<string, string> = {
-  chat: 'OpenAI 兼容 · Chat Completions',
-  responses: 'OpenAI · Responses',
-  messages: 'Anthropic · Messages',
-  ollama: '本地 Ollama',
-  server: '服务器环境变量',
-}
 export function Settings() {
-  const { db, ai, setAI, dark, toggle, toast, open } = useApp()
-  const [a, set] = useState<AI>(ai),
-    [busy, setBusy] = useState(false),
-    [status, msg] = useState('')
-  async function test() {
-    setBusy(true)
-    msg('')
-    try {
-      const r = await api<{ text: string }>('ai', { ...a, message: '连接测试。只需回复 OK。' })
-      msg('连接成功 · ' + r.text.slice(0, 60))
-    } catch (e) {
-      msg(err(e))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { dark, toggle, open } = useApp()
   return (
-    <div className="split">
-      <Panel title="AI 连接" actions={<small>{protocols[ai.protocol]}</small>}>
-        <form
-          className="form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setAI(a)
-            toast('AI 连接设置已保存')
-          }}
-        >
-          <Field title="连接方式">
-            <select
-              value={a.protocol}
-              onChange={(e) => {
-                const p = e.target.value
-                set({ protocol: p, endpoint: presets[p as keyof typeof presets], key: '', model: '' })
-                msg('')
-              }}
-            >
-              {Object.entries(protocols).map(([k, v]) => (
-                <option value={k} disabled={k === 'server' && !db.serverAI} key={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {a.protocol !== 'server' ? (
-            <>
-              <Field title="完整 API 端点">
-                <input
-                  type="url"
-                  required
-                  value={a.endpoint}
-                  onChange={(e) => set({ ...a, endpoint: e.target.value, key: '' })}
-                />
-              </Field>
-              <Field title="模型名称">
-                <input
-                  value={a.model}
-                  onChange={(e) => set({ ...a, model: e.target.value })}
-                  required
-                  placeholder="填写服务商提供的模型 ID"
-                />
-              </Field>
-              <Field title="API Key">
-                <input
-                  type="password"
-                  autoComplete="off"
-                  placeholder="仅在本页内存保留，刷新后需重新输入"
-                  value={a.key}
-                  onChange={(e) => set({ ...a, key: e.target.value })}
-                />
-              </Field>
-            </>
-          ) : (
-            <small>{db.serverModel || '服务端模型'} · 使用服务器中已配置的地址和密钥。</small>
-          )}
-          <p className="fine">
-            仅向你信任的端点发送数据。保存后只在浏览器保留协议、模型与端点，密钥刷新后清除。服务端可用
-            .env 持久配置。测试连接会发起一次模型请求，可能产生费用。
-          </p>
-          <div className="actions">
-            <Button className="primary">保存连接</Button>
-            <Button type="button" disabled={busy} onClick={test}>
-              {busy ? '测试中…' : '测试连接'}
-            </Button>
-          </div>
-          {status && <p role="status">{status}</p>}
-        </form>
-      </Panel>
+    <div className="split settingsGrid">
+      <Connections />
       <div className="stack">
-        <Panel title="使用偏好">
+        <Panel title="外观与内容">
           <div className="listRow">
             <strong>深色模式</strong>
             <Switch label="深色模式" value={dark} change={toggle} />
@@ -654,118 +569,5 @@ export function Settings() {
         </Panel>
       </div>
     </div>
-  )
-}
-export function Assistant() {
-  const { thread, setThread, thinking, ask, ai, setPage, brief, inspect, db } = useApp()
-  const [draft, set] = useState(''),
-    [attach, setAttach] = useState(true)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    ref.current?.scrollTo(0, ref.current.scrollHeight)
-  }, [thread, thinking])
-  function send(value: string) {
-    if (!value.trim() || thinking) return
-    ask(value, attach ? undefined : '')
-    set('')
-  }
-  return (
-    <Panel
-      title={
-        <>
-          <Sparkles size={19} /> AI 投研助手
-        </>
-      }
-      actions={
-        <div className="actions">
-          <button className="more" onClick={() => setPage('settings')}>
-            <Settings2 size={15} />
-            {ai.protocol === 'server' ? db.serverModel || '服务端模型' : ai.model || '配置模型'}
-          </button>
-          <Icon label="清空对话" disabled={thinking} onClick={() => setThread([])}>
-            <Trash2 />
-          </Icon>
-        </div>
-      }
-      className="assistant"
-    >
-      <div className="messages" ref={ref}>
-        {!thread.length ? (
-          <div className="intro">
-            <div className="aiLogo">
-              <Sparkles />
-            </div>
-            <h2>今天想研究什么？</h2>
-            <QuickResearch />
-            <p>未接入模型时可用本地规则查看风险摘要。配置模型后，提问会发送给所选服务。</p>
-            <div className="suggestions">
-              {['寻找科技股机会', '康波与宏观周期', '筛选建仓和补仓观察', '比较榜单前三名'].map((s) => (
-                <button key={s} onClick={() => send(s)}>
-                  {s}
-                  <ArrowUpRight size={16} />
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          thread.map((m, i) => (
-            <div key={i} className={'message ' + m.role}>
-              <small>
-                {m.role === 'user'
-                  ? '你'
-                  : m.role === 'local'
-                    ? '本地规则 · 未调用模型'
-                    : m.role === 'error'
-                      ? '连接失败'
-                      : 'AI 助手'}
-              </small>
-              <div>{m.text}</div>
-              {m.target && (
-                <div className="actions wrap evidence3">
-                  <Button onClick={() => inspect(m.target!)}>查看原始资料</Button>
-                  {!m.cash && <SmartButton s={m.target} />}
-                </div>
-              )}
-            </div>
-          ))
-        )}
-        {thinking && (
-          <p>
-            <LoaderCircle className="spin" /> 正在分析…
-          </p>
-        )}
-      </div>
-      <div className="composer">
-        <textarea
-          value={draft}
-          placeholder="输入研究问题，Enter 发送"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              send(draft)
-            }
-          }}
-          onChange={(e) => set(e.target.value)}
-          maxLength={2000}
-        />
-        <div className="line">
-          <label>
-            <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> 附带
-            {thread.length ? '当前研究资料' : brief ? '最近浏览的榜单和风险指标' : '自选行情'}
-          </label>
-          <Button
-            className="primary"
-            aria-label="发送"
-            disabled={thinking || !draft.trim()}
-            onClick={() => send(draft)}
-          >
-            <ArrowUp />
-          </Button>
-        </div>
-      </div>
-      <p className="fine">
-        附带资料时按问题提取代码、财报、行情或宏观数据及最多四条近期对话。模型输出请核实。
-      </p>
-    </Panel>
   )
 }

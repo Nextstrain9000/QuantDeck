@@ -1,15 +1,6 @@
 import React, { useState, useEffect, useRef, useId, useContext, createContext } from 'react'
 import { ArrowRight, CircleAlert, LoaderCircle, Inbox, X } from 'lucide-react'
-import {
-  fmt,
-  pct,
-  type AI,
-  type Workspace,
-  type Series,
-  type Quotes,
-  type Article,
-  type TMsg,
-} from './data'
+import { fmt, pct, type AI, type Workspace, type Series, type Quotes, type Article } from './data'
 
 export type Dialog = { type: string; s?: string; id?: string }
 export type Ctx = {
@@ -37,10 +28,9 @@ export type Ctx = {
   inspect: (s: string) => void
   ai: AI
   setAI: (a: AI) => void
+  saveDevice: (body: object) => Promise<Workspace>
   ask: (message: string, data?: string) => void
-  thread: TMsg[]
-  setThread: React.Dispatch<React.SetStateAction<TMsg[]>>
-  thinking: boolean
+  studio: import('./studio').Studio
   dark: boolean
   toggle: () => void
 }

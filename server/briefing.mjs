@@ -17,7 +17,7 @@ export function briefing(batch, now) {
     (r) => r.date === date && r.fin && !r.fin.stale && r.action,
   )
   if (list.length < batch.total * 0.7) return
-  const pick = ({ name, symbol, fin, score, action, dd, sharpe, roi }) => ({
+  const pick = ({ name, symbol, fin, score, action, near, dd, sharpe, roi }) => ({
     name,
     symbol,
     sector: fin.sector,
@@ -26,7 +26,8 @@ export function briefing(batch, now) {
     profitGrowth: fin.growth,
     score,
     action,
-    dd,
+    near,
+    periodMaxDrawdownPct: dd,
     sharpe,
     roi,
   })

@@ -2,7 +2,7 @@ import https from 'node:https'
 import { lookup } from 'node:dns/promises'
 import ipaddr from 'ipaddr.js'
 
-export const agentHeaders = { 'User-Agent': 'Mozilla/5.0 QuantDeck/0.3', Accept: '*/*' }
+export const agentHeaders = { 'User-Agent': 'Mozilla/5.0 QuantDeck/0.4', Accept: '*/*' }
 export async function get(url, encoding = 'utf-8') {
   const r = await fetch(url, {
     headers: agentHeaders,
@@ -30,7 +30,7 @@ export function publicUrl(value) {
   return url
 }
 // Resolve once and pin the public address so a change in DNS cannot redirect to local services.
-export async function external(value, body, headers = {}, hops = 0) {
+export async function external(value, body, headers = {}, hops = 0, ai = null) {
   const url = publicUrl(value)
   const addrs = await lookup(url.hostname, { all: true })
   const addr = addrs.find((a) => a.family === 4 && ipaddr.process(a.address).range() === 'unicast')
@@ -44,9 +44,13 @@ export async function external(value, body, headers = {}, hops = 0) {
         family: 4,
         agent: false,
         lookup: (_, opts, cb) => (opts.all ? cb(null, [addr]) : cb(null, addr.address, 4)),
-        signal: AbortSignal.timeout(body ? 65000 : 11000),
+        signal: ai?.signal || AbortSignal.timeout(body ? 65000 : 11000),
       },
       (res) => {
+        if (ai) {
+          resolve(res)
+          return
+        }
         if (
           !body &&
           hops < 3 &&

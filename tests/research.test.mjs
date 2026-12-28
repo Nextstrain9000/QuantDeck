@@ -54,7 +54,7 @@ const prices = (xs) =>
   }))
 const entry = prices([...Array(50).fill(90), ...Array(18).fill(100), 98, 102])
 const add = prices([...Array(44).fill(90), 110, ...Array(24).fill(98), 103])
-const quality = { bank: false, profit: 100, roe: 15, growth: 12, operating: 150 }
+const quality = { bank: false, profit: 100, adjusted: 95, roe: 15, growth: 12, operating: 150 }
 test('entry and add are distinct and risk overrides eligibility', () => {
   assert.equal(signal(entry, {}, now).state, 'entry')
   assert.equal(signal(add, { fin: quality, requiresReport: true }, now).state, 'add')

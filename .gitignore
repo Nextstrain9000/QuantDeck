@@ -10,3 +10,8 @@ coverage/
 
 .build/
 release/
+
+# Local encrypted AI profile and exported user research
+ai-connection.bin*
+*-研究记录.txt
+*-研究输入.json

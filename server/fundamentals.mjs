@@ -17,9 +17,9 @@ const fields = {
   RPT_DMSK_FN_INCOME:
     'REPORT_DATE,SECURITY_CODE,SECUCODE,NOTICE_DATE,DEDUCT_PARENT_NETPROFIT,OPERATE_PROFIT',
 }
-async function rows(reportName, codes = [], size = 500) {
+async function rows(reportName, codes = [], size = 500, span = 540) {
   const key = reportName === 'RPT_LICO_FN_CPD' ? 'REPORTDATE' : 'REPORT_DATE'
-  const floor = ymd(Date.now() - 540 * day)
+  const floor = ymd(Date.now() - span * day)
   const filter = codes.length
     ? '(SECURITY_CODE in ("' + codes.join('","') + '"))(' + key + ">='" + floor + "')"
     : ''
@@ -263,5 +263,55 @@ export function teamPeers(current, source) {
     if (!p || !(available >= p[0]) || ret == null || mean == null || !(rank > 0 && size >= rank))
       return []
     return [{ label: p[1], date: source.date, roi: ret, avg: mean, edge: round(ret - mean), rank, size }]
+  })
+}
+
+// These records are today's view of past reports, not a point-in-time archive.
+export async function fiscalHistory(symbol, current) {
+  if (!current || !/^(sh|sz|bj)\d{6}$/.test(symbol)) return null
+  return memo('annual-review:' + symbol + current.period, 4 * 3600000, async () => {
+    const codes = [symbol.slice(2)]
+    const [main, cash, income] = await Promise.all(
+      ['RPT_LICO_FN_CPD', 'RPT_DMSK_FN_CASHFLOW', 'RPT_DMSK_FN_INCOME'].map((k) =>
+        rows(k, codes, 55, 3653),
+      ),
+    )
+    const data = joinReports([main, cash, [], income])[symbol] || []
+    const series = data
+      .filter((r) => r.period.slice(4) === current.period.slice(4) && r.period <= current.period)
+      .map(({ period, notice, roe, profit, adjusted, revenue, operating, free }) => ({
+        period,
+        notice,
+        roe,
+        profit,
+        adjusted,
+        revenue,
+        operating: current.bank ? null : operating,
+        free,
+      }))
+    if (series.length < 2 || series[0].period !== current.period || series[0].profit !== current.profit)
+      return null
+    const profits = series.map((x) => x.adjusted).filter(Number.isFinite)
+    const flows = series.map((x) => x.free).filter(Number.isFinite)
+    const previous = series
+      .slice(1)
+      .map((x) => x.roe)
+      .filter(Number.isFinite)
+      .sort((a, b) => a - b)
+    return {
+      series,
+      profitable: profits.filter((p) => p > 0).length,
+      profitPeriods: profits.length,
+      positiveFCF: flows.filter((p) => p > 0).length,
+      fcfPeriods: flows.length,
+      typicalROE:
+        previous.length >= 3
+          ? round(
+              (previous[Math.floor((previous.length - 1) / 2)] +
+                previous[Math.floor(previous.length / 2)]) /
+                2,
+            )
+          : null,
+    }
   })
 }

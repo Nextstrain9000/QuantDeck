@@ -17,18 +17,24 @@ export function purchaseStatus(html) {
   const dailyLimit = match ? Number(match[1].replaceAll(',', '')) * unit : null
   return { tags, dailyLimit }
 }
+export function fundAccess(code) {
+  if (!/^\d{6}$/.test(code)) throw Error('请输入六位基金代码')
+  return memo('fund-access:' + code, 900000, async () =>
+    purchaseStatus(await get('https://fund.eastmoney.com/' + code + '.html')),
+  )
+}
 export function fund(code) {
   return memo('fund' + code, 900000, async () => {
     if (!/^\d{6}$/.test(code)) throw Error('请输入六位基金代码')
-    const [profile, nav, html] = await Promise.all([
+    const [profile, nav, access] = await Promise.all([
       json(fundBase + 'FundMNDetailInformation' + params(code)),
       json(fundBase + 'FundMNHisNetList' + params(code) + '&pageIndex=1&pageSize=500'),
-      get('https://fund.eastmoney.com/' + code + '.html').catch(() => ''),
+      fundAccess(code).catch(() => purchaseStatus('')),
     ])
     const p = profile?.Datas
     if (!p?.SHORTNAME || p.FCODE !== code || !Array.isArray(nav?.Datas) || !nav.Datas.length)
       throw Error('未找到基金档案或净值，请核对六位代码')
-    const { tags, dailyLimit } = purchaseStatus(html)
+    const { tags, dailyLimit } = access
     const cash = p.FTYPE?.includes('货币')
     const bars = navBars(nav, cash)
     return {
@@ -154,19 +160,69 @@ export function parseYahoo(d) {
   if (bars.length < 2) throw Error('暂无完整日线')
   return bars
 }
+// The publisher sometimes repeats the next session's close on a requested
+// non-trading start date. Request a longer range and drop that boundary.
+export function parseCSI300(rows, start, end) {
+  if (!Array.isArray(rows)) throw Error('中证指数日线格式异常')
+  const bars = new Map()
+  for (const r of rows) {
+    const key = String(r.tradeDate)
+    if (r.indexCode !== '000300' || !/^\d{8}$/.test(key) || key <= start || key > end) continue
+    const date = key.slice(0, 4) + '-' + key.slice(4, 6) + '-' + key.slice(6)
+    const day = new Date(date + 'T00:00:00Z')
+    if (
+      !Number.isFinite(day.valueOf()) ||
+      day.toISOString().slice(0, 10) !== date ||
+      [0, 6].includes(day.getUTCDay())
+    )
+      continue
+    const [open, price, high, low] = [r.open, r.close, r.high, r.low].map(Number)
+    if (
+      ![open, price, high, low].every((n) => Number.isFinite(n) && n > 0) ||
+      low > Math.min(open, price) ||
+      high < Math.max(open, price)
+    )
+      continue
+    const bar = { source: '中证指数', date, price, open, high, low, volume: Number(r.tradingVol) || 0 }
+    if (bars.has(date) && bars.get(date).price !== price) throw Error('中证指数同日数据有冲突')
+    bars.set(date, bar)
+  }
+  return [...bars.values()].sort((a, b) => a.date.localeCompare(b.date))
+}
+async function indexSeries() {
+  const date = (lag) =>
+    new Date(Date.now() + 8 * 3600000 - lag * 86400000).toISOString().slice(0, 10).replaceAll('-', '')
+  const start = date(830),
+    end = date(0)
+  const raw = await json(
+    'https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=' +
+      start +
+      '&endDate=' +
+      end,
+  )
+  const bars = parseCSI300(raw?.data, start, end)
+  if (bars.length < 240 || Date.now() - Date.parse(bars.at(-1).date) > 12 * 86400000)
+    throw Error('沪深 300 指数日线不足或滞后')
+  return bars.slice(-520)
+}
 async function alternate(s) {
   const d = await json(
     'https://query1.finance.yahoo.com/v8/finance/chart/' +
       encodeURIComponent(yahooCode(s)) +
       '?interval=1d&range=2y',
   )
-  if (!d?.chart?.result?.[0]) throw Error('无法获取日线')
+  if (d?.chart?.result?.[0]?.meta?.symbol?.toUpperCase() !== yahooCode(s).toUpperCase())
+    throw Error('无法核对日线标的')
   return parseYahoo(d.chart.result[0])
 }
 export function history(s) {
   return memo('history' + s, 300000, async () => {
     if (!s || norm(s) !== s) throw Error('未知证券代码')
     if (s.startsWith('f')) return (await fund(s.slice(1))).bars
+    if (s === 'sh000300' || s === 'sz399300') {
+      const official = await indexSeries().catch(() => null)
+      if (official) return official
+    }
     if (s.startsWith('hk') || suspendUntil > Date.now()) return alternate(s)
     try {
       const us = s.startsWith('us')
@@ -268,4 +324,22 @@ export async function fundHistory(code) {
   return memo('fundbars' + code, 900000, async () =>
     navBars(await json(fundBase + 'FundMNHisNetList' + params(code) + '&pageIndex=1&pageSize=360')),
   )
+}
+
+// The list view stays small. A single-fund study can read up to five contiguous pages.
+export function extendedFundHistory(code) {
+  if (!/^\d{6}$/.test(code)) throw Error('基金代码无效')
+  return memo('long-nav:' + code, 4 * 3600000, async () => {
+    const rows = []
+    for (let page = 1; page <= 5; page++) {
+      const data = await json(
+        fundBase + 'FundMNHisNetList' + params(code) + '&pageIndex=' + page + '&pageSize=500',
+      )
+      if (!data.Datas?.length) break
+      if (rows.length && rows.at(-1).FSRQ <= data.Datas[0].FSRQ) throw Error('净值日期重叠')
+      rows.push(...data.Datas)
+      if (data.Datas.length < 500 || rows.length >= Number(data.TotalCount)) break
+    }
+    return navBars({ Datas: rows })
+  })
 }

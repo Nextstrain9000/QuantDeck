@@ -1,3 +1,4 @@
+import type { facts } from '../shared/review.mjs'
 import { ticker } from '../shared/symbol.mjs'
 export type Bar = {
   source?: string
@@ -35,6 +36,8 @@ export type Workspace = {
   daily: boolean
   lastDaily?: string
   automatedAI: boolean
+  autoDeviceId?: string
+  device?: { model?: string; host?: string; id?: string; blocked?: boolean }
   smart: {
     id: string
     symbol: string
@@ -42,7 +45,27 @@ export type Workspace = {
     enabled: boolean
     checked: number
     error?: string
-    snapshot?: { label: string; date: string; reason: string; period?: string }
+    snapshot?: ReturnType<typeof facts>
+    review?: {
+      created: string
+      start?: string
+      reference?: { name: string }
+      warning?: string
+      origin: ReturnType<typeof facts>
+      observations: number
+      criteria: string[]
+      changes: { date: string; items: string[]; at: number }[]
+      results: {
+        h: number
+        end: string
+        comparison: number | null
+        excess: number | null
+        roi: number
+        dd: number
+        elapsed: boolean
+        source: string
+      }[]
+    }
   }[]
   subscriptions: {
     id: string
@@ -98,8 +121,17 @@ export type Fund = {
   bars: Bar[]
   updated: string
 }
-export type AI = { protocol: string; model: string; key: string; endpoint: string }
-export type TMsg = { role: string; text: string; target?: string; cash?: boolean }
+export type AI = {
+  protocol: string
+  model: string
+  key: string
+  endpoint: string
+  selection?: string
+  stream?: boolean
+  deviceId?: string
+  temporaryKey?: boolean
+}
+
 export const fmt = (n: number | null | undefined, d = 2) =>
   n == null || !Number.isFinite(n)
     ? '—'
@@ -148,9 +180,10 @@ export const presets = {
   ollama: 'http://127.0.0.1:11434/api/chat',
   server: '',
 }
-export async function api<T>(path: string, data?: unknown): Promise<T> {
+export async function request(path: string, data?: unknown, signal?: AbortSignal) {
   const key = sessionStorage.getItem('access')
   const res = await fetch('/api/' + path, {
+    signal,
     method: data ? 'POST' : 'GET',
     headers: {
       'X-QuantDeck': '1',
@@ -160,6 +193,10 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
     body: data ? JSON.stringify(data) : undefined,
   })
   if (res.status === 401 || res.status === 429) window.dispatchEvent(new Event('locked'))
+  return res
+}
+export async function api<T>(path: string, data?: unknown): Promise<T> {
+  const res = await request(path, data)
   if (!res.headers.get('content-type')?.includes('application/json'))
     throw Error('服务无法访问，请检查本地服务')
   const json = await res.json()

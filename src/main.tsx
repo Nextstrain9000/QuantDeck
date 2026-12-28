@@ -1,4 +1,7 @@
-import { Pulse, localInsight, cycleText, buildContext } from './Insights'
+import { relativeMultiple } from '../shared/interpret.mjs'
+import { worstText } from '../shared/factors.mjs'
+import { screenExplanation } from '../shared/selection.mjs'
+import { Pulse, localInsight, cycleText } from './Insights'
 
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -29,10 +32,13 @@ import '@fontsource-variable/inter/index.css'
 import './style.css'
 import './discovery.css'
 import './insights.css'
+import './studio.css'
+import { Assistant, ReadingSheet } from './Assistant'
+import { useStudio } from './studio'
 import { Discover, Compare } from './Discover'
 import { Markets, FeedList } from './Overview'
 import { Stock, Funds } from './Research'
-import { Alerts, Assistant, Dialogs, Settings } from './Tools'
+import { Alerts, Dialogs, Settings } from './Tools'
 import { AppContext, Button, Icon, Empty, type Dialog, type Ctx } from './ui'
 import {
   api,
@@ -46,7 +52,6 @@ import {
   type Article,
   type AI,
   type Bar,
-  type TMsg,
 } from './data'
 const pages = [
   { id: 'home', name: '股票优选', icon: Compass, view: Discover, group: '发现机会' },
@@ -92,6 +97,7 @@ function localSummary(question: string, context: string) {
   if (Array.isArray(d.candidates) && d.candidates.length) {
     return [
       d.scope + ' · ' + d.period + ' · ' + d.order,
+      screenExplanation(d.screen),
       d.candidates
         .slice(0, 3)
         .map(
@@ -104,26 +110,81 @@ function localSummary(question: string, context: string) {
             sector?: string
             roe?: number
             profitYoY?: number
+            stability?: { top: number; ranks: Record<string, number> }
+            drivers?: { strong: { name: string }[]; weak: { name: string }[] }
+            purchase?: string
+            reason?: string
             action?: string
+            near?: { drawdown60: number }
             date?: string
           }) =>
             r.name +
             (r.sector ? ' · ' + r.sector : '') +
             (r.date ? ' · ' + r.date : '') +
             (r.action ? ' · ' + r.action : '') +
+            (r.purchase ? '\n申赎 · ' + r.purchase : '') +
+            (r.reason ? '\n' + r.reason : '') +
             (r.roe != null ? '\nROE ' + fmt(r.roe) + '%，利润同比 ' + pct(r.profitYoY) : '') +
             '　回报 ' +
             pct(r.roi) +
             '，夏普 ' +
             fmt(r.sharpe) +
-            '，最大回撤 ' +
+            '，区间最大回撤 ' +
             pct(r.dd) +
-            (r.pe > 0 ? '，市盈率 ' + fmt(r.pe) : ''),
+            (r.near ? '，当前距 60 日高点 ' + pct(r.near.drawdown60) : '') +
+            (relativeMultiple(r)
+              ? '。' + relativeMultiple(r)!.statement
+              : r.pe > 0
+                ? '，市盈率 ' + fmt(r.pe)
+                : '') +
+            (r.stability
+              ? '\n换风格后进入前 20% 共 ' +
+                r.stability.top +
+                ' / ' +
+                Object.keys(r.stability.ranks).length +
+                ' 次。'
+              : '') +
+            (r.drivers?.strong.length
+              ? '得分主要来自' + r.drivers.strong.map((x) => x.name).join('、') + '。'
+              : '') +
+            (r.drivers?.weak.length
+              ? '拖累项为' + r.drivers.weak.map((x) => x.name).join('、') + '。'
+              : ''),
         )
         .join('\n\n'),
+      d.disclosedOverlap?.length
+        ? d.disclosedOverlap
+            .map(
+              (p: { a: string; b: string; date: string; overlap: number }) =>
+                p.date +
+                ' · ' +
+                p.a.slice(1) +
+                ' 与 ' +
+                p.b.slice(1) +
+                ' 的已知重仓重合下限 ' +
+                fmt(p.overlap) +
+                '%。',
+            )
+            .join('\n')
+        : '',
       d.completed === false ? '扫描仍在进行，候选顺序会变动。' : '',
-      '这些是历史统计。注意样本范围、估值的行业差异和高回报后的回撤风险。未连接模型，当前只提供本地摘要。',
-    ].join('\n\n')
+      d.rankTest?.priceOnly?.n
+        ? '当前股票池过去 ' +
+          d.rankTest.priceOnly.n +
+          ' 期的纯价格评分与随后 20 日回报的平均排名相关为 ' +
+          fmt(d.rankTest.priceOnly.meanIC, 3) +
+          '。' +
+          d.rankTest.priceOnly.note +
+          '。' +
+          (d.rankTest.priceOnly.offsets?.verdict ? d.rankTest.priceOnly.offsets.verdict + '。' : '') +
+          '不能当作完整策略的验证。'
+        : '当前只比较历史数据和评分依据。',
+      d.rankTest?.priceOnly?.offsets?.worstPeriod
+        ? '各起点中，' + worstText(d.rankTest.priceOnly.offsets.worstPeriod)
+        : worstText(d.rankTest?.priceOnly?.defaultWorst),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
   }
   if (d.quotes)
     return (
@@ -216,9 +277,9 @@ function App() {
       return []
     }
   })
-  const [ai, setModel] = useState(readAI),
-    [thread, setThread] = useState<TMsg[]>([]),
-    [thinking, think] = useState(false)
+  const [ai, setModel] = useState(readAI)
+  const studio = useStudio(ai, db, q, brief, page, localSummary)
+  const { ask } = studio
   const [locked, lock] = useState(false),
     [error, setError] = useState(''),
     [online, setOnline] = useState(true)
@@ -238,6 +299,7 @@ function App() {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   }, [dark])
   const setPage = (s: string) => {
+    studio.show(false)
     navigate(s)
     location.hash = s
     open(null)
@@ -255,6 +317,12 @@ function App() {
           toast(e.title)
         }
       }
+      if (!prev && readAI().protocol === 'device' && next.device?.id !== readAI().deviceId)
+        setModel(
+          next.serverAI
+            ? { endpoint: '', model: '', key: '', protocol: 'server' }
+            : { endpoint: '', model: '', key: '', protocol: 'chat' },
+        )
       if (!prev && next.serverAI && !localStorage.getItem('ai'))
         setModel({ endpoint: '', model: '', key: '', protocol: 'server' })
       latest.current = next
@@ -276,6 +344,7 @@ function App() {
   useEffect(() => {
     const onLock = () => lock(true)
     const hash = () => {
+      studio.show(false)
       navigate(getPage())
       open(null)
       show(false)
@@ -416,53 +485,15 @@ function App() {
     toast(next.includes(s) ? '已加入对比，打开「标的对比」查看' : '已移出对比')
   }
   const setAI = (a: AI) => {
-    setThread([])
+    if (
+      a.deviceId !== ai.deviceId ||
+      a.protocol !== ai.protocol ||
+      a.endpoint !== ai.endpoint ||
+      a.key !== ai.key
+    )
+      studio.reset()
     setModel(a)
-    localStorage.setItem('ai', JSON.stringify({ ...a, key: undefined }))
-  }
-  const lastEvidence = useRef('')
-  const conversation = useRef<string | undefined>(undefined)
-  async function ask(message: string, data?: string) {
-    if (!db || thinking) return
-    if (!thread.length) conversation.current = globalThis.crypto?.randomUUID?.()
-    setPage('ai')
-    const ready = ai.protocol === 'server' || !!ai.model
-    const base =
-      (!message.includes('自选') && brief) ||
-      JSON.stringify({ quotes: db.watch.map((s) => q[s]).filter(Boolean) })
-    const prev =
-      data === undefined
-        ? thread
-            .filter((m) => m.role === 'assistant' || m.role === 'user')
-            .slice(-4)
-            .map((m) => m.role + ' ' + m.text.slice(0, 600))
-            .join('\n')
-        : ''
-    setThread((t) => [...t, { role: 'user', text: message }])
-    think(true)
-    try {
-      const content = await buildContext(message, data, base, thread.length ? lastEvidence.current : '')
-      lastEvidence.current = content
-      const evidence = JSON.parse(content || '{}')
-      const contextLink = { target: evidence.dossier?.symbol, cash: evidence.dossier?.fund?.cash }
-      if (!ready) {
-        setThread((t) => [...t, { ...contextLink, role: 'local', text: localSummary(message, content) }])
-        return
-      }
-      const res = await api<{ text: string }>('ai', {
-        ...ai,
-        session: conversation.current,
-        message: ('对话历史：' + prev + '\n研究材料：' + content + '\n问题：' + message).slice(-15000),
-      })
-      setThread((t) => [...t, { ...contextLink, role: 'assistant', text: res.text }])
-    } catch (e) {
-      setThread((t) => [
-        ...t,
-        { role: 'error', text: err(e) + (ready ? '。可在系统设置检查模型连接。' : '') },
-      ])
-    } finally {
-      think(false)
-    }
+    localStorage.setItem('ai', JSON.stringify({ ...a, key: undefined, temporaryKey: !!a.key }))
   }
   if (locked)
     return (
@@ -525,10 +556,13 @@ function App() {
     inspect,
     ai,
     setAI,
+    saveDevice: async (body) => {
+      const next = await api<Workspace>('ai/device', body)
+      update(next)
+      return next
+    },
     ask,
-    thread,
-    setThread,
-    thinking,
+    studio,
     dark,
     toggle,
   }
@@ -579,7 +613,7 @@ function App() {
             <div className="serverStatus">
               <i className={online ? '' : 'offline'} />
               <span>{online ? '服务在线' : '服务离线'}</span>
-              <small>v0.3.1</small>
+              <small>v0.4.0</small>
             </div>
           </div>
         </aside>
@@ -593,8 +627,12 @@ function App() {
                 <Menu />
               </Icon>
               <span className="divider" />
-              <span>{page === 'settings' ? '偏好设置' : parent}</span>
-              <ChevronRight size={15} />
+              {page !== 'settings' && (
+                <>
+                  <span>{parent}</span>
+                  <ChevronRight size={15} />
+                </>
+              )}
               <b>{active.name}</b>
             </div>
             <button className="globalSearch" onClick={() => open({ type: 'search' })}>
@@ -616,7 +654,7 @@ function App() {
               </button>
             </div>
           </header>
-          <main className="content">
+          <main className={page === 'ai' ? 'content studioPage' : 'content'}>
             <div className="pageHead">
               <div className="heading">
                 <h1>{active.name}</h1>
@@ -643,7 +681,7 @@ function App() {
                     <Button
                       className="primary"
                       onClick={() => ask('对比当前榜单靠前标的的收益、风险、估值和样本局限。')}
-                      disabled={!brief || thinking}
+                      disabled={!brief}
                     >
                       <Sparkles />
                       AI 解读
@@ -682,6 +720,7 @@ function App() {
           ))}
         </div>
         {dialog && (dialog.type === 'stock' ? <Stock s={dialog.s!} /> : <Dialogs d={dialog} />)}
+        {studio.open && <ReadingSheet />}
         {toastText && (
           <div className="toast" role="status">
             {toastText}
@@ -692,5 +731,5 @@ function App() {
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
+if (import.meta.env.PROD && !navigator.userAgent.includes('Electron/') && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(() => {})

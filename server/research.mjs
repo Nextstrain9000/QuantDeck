@@ -1,3 +1,4 @@
+import { levels, earningsBridge, valuationLens, firmCheckpoints } from '../shared/accounting.mjs'
 import {
   financials,
   macro,
@@ -11,12 +12,12 @@ import { norm } from '../shared/symbol.mjs'
 import { discover } from './discovery.mjs'
 import { summarize, round } from '../shared/rank.mjs'
 import { memo } from './network.mjs'
-import { signal, reportNotes, peers, median, themes } from '../shared/insight.mjs'
+import { signal, withPurchase, reportNotes, peers, median, themes } from '../shared/insight.mjs'
 export function research(s) {
   if (!s || norm(s) !== s) throw Error('证券代码无效')
   return memo('research-3:' + s, 300000, async () => {
     const isFund = s.startsWith('f'),
-      cn = /^(sh6|sz[03]|bj[489])/.test(s)
+      cn = /^(sh6|sz(?:00|30)|bj[489])/.test(s)
     const [quote, barsRaw, reports, profile, managers, periods] = await Promise.all([
       quotes([s]).then((q) => q[s]),
       history(s),
@@ -35,16 +36,8 @@ export function research(s) {
     const peerPool = cn ? discover('cn') : null
     const peer = fin && peerPool?.updated ? peers(peerPool.rows, { ...quote, fin }) : null
     if (peer) delete peer.values
-    const timing = signal(bars, { fin, requiresReport: cn, cash: profile?.cash })
-    if (profile && !profile.cash) {
-      timing.reasons.push('申购信息 · ' + profile.tags + '。请核实销售渠道与限额。')
-      if (!/^(开放申购|限大额)/.test(profile.tags) && ['entry', 'add'].includes(timing.state)) {
-        timing.label = '继续观察'
-        timing.state = 'wait'
-        for (const c of timing.checks) if (c.name.includes('仓')) c.ok = false
-        timing.reasons.unshift('申购状态不明或受限，暂缓入场观察。')
-      }
-    }
+    let timing = signal(bars, { fin, requiresReport: cn, cash: profile?.cash })
+    if (profile && !profile.cash) timing = withPurchase(timing, profile.tags)
     const summary = summarize(bars)
     const team = profile ? evaluateManager(managers, profile) : null
     if (team) {
@@ -60,7 +53,7 @@ export function research(s) {
         )
       }
     }
-    return {
+    const dossier = {
       symbol: s,
       name: quote.name,
       pe: quote.pe,
@@ -70,10 +63,12 @@ export function research(s) {
       currency: quote.currency,
       source: bars.at(-1).source || '天天基金',
       timing,
+      levels: levels(bars, timing),
+      bridge: earningsBridge(reports),
       periods: summary?.periods,
       reports: reports.slice(0, 6),
       peer,
-      peerDate: peer ? peerPool.indexDate : null,
+      peerDate: peer?.to || null,
       notes: cn ? reportNotes(fin) : [],
       team,
       fund: profile
@@ -88,6 +83,9 @@ export function research(s) {
           }
         : undefined,
     }
+    dossier.valuation = valuationLens(dossier)
+    dossier.checkpoints = firmCheckpoints(dossier)
+    return dossier
   })
 }
 export async function pulse() {
@@ -119,30 +117,4 @@ export async function pulse() {
     busy: batch.busy,
   }
 }
-export function nextState(d) {
-  const t = d.timing
-  return {
-    state: t.state,
-    label: t.label,
-    date: t.date,
-    period: d.reports[0]?.period || '',
-    team: d.team?.current?.start || '',
-    reason: t.reasons.join(' '),
-  }
-}
-export function changes(previous, current) {
-  if (
-    !previous ||
-    previous.state === 'paused' ||
-    current.state === 'paused' ||
-    (previous.date && current.date && current.date < previous.date)
-  )
-    return []
-  const output = []
-  if (previous.state !== current.state && current.state !== 'wait') output.push(current.label)
-  if (current.state === 'wait' && ['entry', 'add', 'risk'].includes(previous.state))
-    output.push('原观察条件已解除')
-  if (current.period && previous.period && current.period > previous.period) output.push('新财报披露')
-  if (current.team && previous.team && current.team > previous.team) output.push('管理团队变更')
-  return output
-}
+export { facts as nextState, conditionDiff as changes } from '../shared/review.mjs'

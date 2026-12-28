@@ -1,4 +1,6 @@
+import { deviceAccess, deviceInfo, editDevice } from './device.mjs'
 import fs from 'node:fs'
+import { listModels } from './routes-ai.mjs'
 import express from 'express'
 import { fileURLToPath } from 'node:url'
 const webRoot = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -12,6 +14,8 @@ const { news } = await import('./feeds.mjs')
 const { history, quotes, fund, search, completed } = await import('./markets.mjs')
 const { discover } = await import('./discovery.mjs')
 const { research, pulse } = await import('./research.mjs')
+const { holdings } = await import('./holdings.mjs')
+const { study } = await import('./study.mjs')
 const app = express()
 const dev = process.argv.includes('--dev'),
   host = process.env.HOST || '127.0.0.1',
@@ -20,7 +24,8 @@ const pass = process.env.ACCESS_PASSWORD
 const local = ['localhost', '127.0.0.1', '::1'].includes(host)
 if (!local && (dev || !pass || pass.length < 16))
   throw Error('远程访问需生产模式与至少 16 位 ACCESS_PASSWORD')
-const state = () => ({
+const state = (req) => ({
+  device: deviceAccess(req) ? deviceInfo() : undefined,
   ...db,
   webhook: !!process.env.ALERT_WEBHOOK,
   serverAI: !!(process.env.AI_ENDPOINT && process.env.AI_MODEL),
@@ -62,22 +67,32 @@ app.use(
     next()
   },
   express.json({ limit: '70kb' }),
+  (req, res, next) => {
+    if (
+      (req.body?.deviceId || req.body?.protocol === 'device' || req.path === '/ai/device') &&
+      !deviceAccess(req)
+    )
+      return res.status(403).json({ error: '此连接仅限本机客户端使用' })
+    next()
+  },
 )
 setInterval(() => attempts.clear(), 60000).unref()
+app.get('/api/holdings/:s', async (req, res) => res.json(await holdings(norm(req.params.s))))
+app.get('/api/study/:s', async (req, res) => res.json(await study(norm(req.params.s))))
 app.get('/api/research/:s', async (req, res) => res.json(await research(norm(req.params.s))))
 app.get('/api/pulse', async (req, res) => res.json(await pulse()))
 app.get('/api/discover/:key', (req, res) =>
   res.json(discover(req.params.key, req.query.refresh === '1')),
 )
-app.get('/api/state', (_, res) => res.json(state()))
+app.get('/api/state', (req, res) => res.json(state(req)))
 app.post('/api/change', async (req, res) => {
   await change(req.body)
   if (req.body.type === 'alert') await check()
-  res.json(state())
+  res.json(state(req))
 })
 app.post('/api/check', async (_, res) => {
   await Promise.all([check(), checkSmart(true)])
-  res.json(state())
+  res.json(state(req))
 })
 app.get('/api/search', async (req, res) =>
   res.json(await search(req.query.q, req.query.type === 'fund')),
@@ -92,13 +107,60 @@ app.get('/api/history/:s', async (req, res) => {
 })
 app.get('/api/fund/:code', async (req, res) => res.json(await fund(req.params.code)))
 app.get('/api/news', async (_, res) => res.json(await news(db.feeds)))
-const aiSchema = z.object({
-  protocol: z.enum(['chat', 'responses', 'messages', 'ollama', 'server']),
+const aiConnection = z.object({
+  protocol: z.enum(['chat', 'responses', 'messages', 'ollama', 'server', 'device']),
+  deviceId: z.string().uuid().optional(),
   endpoint: z.string().max(500),
   model: z.string().max(120),
   key: z.string().max(1024),
+  selection: z.string().max(120).optional(),
+})
+const aiSchema = aiConnection.extend({
   session: z.string().uuid().optional(),
+  mode: z.enum(['quick', 'deep', 'standard']).optional(),
+  stream: z.boolean().optional(),
   message: z.string().min(1).max(16000),
+})
+app.post('/api/ai/device', async (req, res) => {
+  if (!deviceAccess(req)) return res.sendStatus(403)
+  await editDevice(req.body)
+  if (db.autoDeviceId) await change({ type: 'automatedAI', enabled: false })
+  res.json(state(req))
+})
+app.post('/api/ai/models', async (req, res) =>
+  res.json({ models: await listModels(aiConnection.parse(req.body)) }),
+)
+app.post('/api/ai/stream', async (req, res) => {
+  const input = aiSchema.parse(req.body)
+  const control = new AbortController()
+  res.on('close', () => {
+    if (!res.writableEnded) control.abort()
+  })
+  res.set({
+    'Content-Type': 'application/x-ndjson; charset=utf-8',
+    'X-Accel-Buffering': 'no',
+    'Cache-Control': 'no-store, no-transform',
+  })
+  res.flushHeaders()
+  const send = (item) => {
+    if (!res.destroyed) res.write(JSON.stringify(item) + '\n')
+  }
+  try {
+    send({ stage: '已提交资料，等待模型响应' })
+    await analyze(input, send, control.signal)
+    send({ done: true })
+  } catch (e) {
+    send({
+      error:
+        e.name === 'TimeoutError'
+          ? '模型响应超时，可切换快速模式或更换模型'
+          : e instanceof TypeError || e instanceof SyntaxError || e.code
+            ? '连接中断，请检查模型服务和协议'
+            : e.message,
+    })
+  } finally {
+    res.end()
+  }
 })
 app.post('/api/ai', async (req, res) => res.json({ text: await analyze(aiSchema.parse(req.body)) }))
 app.use('/api', (_, res) => res.sendStatus(404))

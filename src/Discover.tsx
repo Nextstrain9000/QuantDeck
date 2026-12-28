@@ -1,3 +1,6 @@
+import { useOverlap, PositionCompare } from './Positions'
+import { Scorecard, auditBrief, type Audit, type Stability } from './Scorecard'
+import { sensitivity, drivers } from '../shared/factors.mjs'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import {
   BellPlus,
@@ -31,7 +34,7 @@ import {
   modes,
   windowBars,
 } from '../shared/rank.mjs'
-import { diversify, themes } from '../shared/insight.mjs'
+import { purchaseClass, diversify, themes } from '../shared/insight.mjs'
 import type { Financial, Peer } from './Insights'
 import { stats } from '../shared/engine.mjs'
 import { ticker } from '../shared/symbol.mjs'
@@ -49,6 +52,9 @@ type Period = {
 type Candidate = {
   fin?: Financial | null
   action?: string
+  near?: { close: number; ma20: number; ma60: number; drawdown60: number }
+  purchase?: string
+  reason?: string
   source?: string
   name: string
   symbol: string
@@ -64,6 +70,7 @@ type Candidate = {
 type Row = Candidate &
   Period & { grades: number[]; score: number; roe: number | null; growth: number | null; peer?: Peer }
 type Batch = {
+  audit?: Audit
   indexDate?: string
   rows: Candidate[]
   done: number
@@ -100,6 +107,7 @@ const cleared = {
   roe: '',
   growth: '',
   positive: false,
+  open: false,
   action: '',
   sector: '',
   theme: '',
@@ -114,6 +122,7 @@ const briefRow = (r: Row) => ({
   name: r.name,
   symbol: r.symbol,
   date: r.date,
+  quoteDate: r.quoteDate,
   start: r.start,
   score: r.score,
   roi: r.roi,
@@ -124,6 +133,9 @@ const briefRow = (r: Row) => ({
   vol: r.vol,
   ma20vs60: r.trend,
   action: r.action,
+  purchase: r.purchase,
+  reason: r.reason,
+  near: r.near,
   sector: r.fin?.sector,
   report: r.fin?.period,
   roe: r.roe,
@@ -203,6 +215,7 @@ export function Discover() {
       sector: filters.sector,
       theme: filters.theme,
       positive: filters.positive,
+      open: !stocks && filters.open,
       growth: filters.growth ? Number(filters.growth) : null,
       roe: filters.roe ? Number(filters.roe) : null,
       pe: stocks && filters.pe ? Number(filters.pe) : null,
@@ -241,6 +254,7 @@ export function Discover() {
       : stocks
         ? '固定 40 只样本 · 腾讯财经报价'
         : '天天基金同类近一年榜前 240 条，按简称合并份额后取前 60 只'
+  const book = useMemo<Map<string, Stability>>(() => sensitivity(ranked, scope), [ranked, scope])
   const context = useMemo(
     () =>
       ordered.length
@@ -255,10 +269,23 @@ export function Discover() {
             completed: !batch.busy,
             available: ordered.length,
             unit: '收益、波动、回撤和趋势为百分点，综合分为样本内百分位加权',
-            candidates: ordered.slice(0, 8).map(briefRow),
+            rankTest: auditBrief(batch.audit, mode),
+            candidates: ordered
+              .slice(0, 6)
+              .map((r) => ({
+                ...briefRow(r),
+                adjustedCNY: r.fin?.adjusted,
+                stale: r.fin?.stale,
+                drivers: drivers(r, mode, scope),
+                stability: {
+                  ranks: book.get(r.symbol)?.ranks,
+                  top: book.get(r.symbol)?.top,
+                  total: book.size,
+                },
+              })),
           })
         : '',
-    [ordered, scope, period, mode, sort, asc, batch.busy, source, limits, spreadOn],
+    [ordered, scope, period, mode, sort, asc, batch.busy, source, limits, spreadOn, batch.audit, book],
   )
   useEffect(() => setBrief(context), [context, setBrief])
   useEffect(() => {
@@ -337,6 +364,14 @@ export function Discover() {
         '同行中位数',
         '同行估值指标',
         '观察状态',
+        '判断依据',
+        '申赎状态',
+        '报价日',
+        '同行报价起',
+        '同行报价止',
+        '当前距 60 日高点 (%)',
+        'MA20',
+        'MA60',
       ],
       ...ordered.map((r) => [
         r.symbol,
@@ -363,6 +398,14 @@ export function Discover() {
         r.peer?.median,
         r.peer?.metric,
         r.action,
+        r.reason,
+        r.purchase,
+        r.quoteDate,
+        r.peer?.from,
+        r.peer?.to,
+        r.near?.drawdown60,
+        r.near?.ma20,
+        r.near?.ma60,
       ]),
     ])
   }
@@ -445,6 +488,14 @@ export function Discover() {
           ))}
         </div>
       )}
+      <Scorecard
+        rows={ordered}
+        audit={batch.audit}
+        scope={scope}
+        mode={mode}
+        book={book}
+        context={context}
+      />
       <div ref={anchor} className="panel board">
         <header className="rankHeader">
           <div className="actions">
@@ -536,6 +587,16 @@ export function Discover() {
                 ))}
               </select>
             </Field>
+            {!stocks && (
+              <label className="cash3">
+                <input
+                  type="checkbox"
+                  checked={filters.open}
+                  onChange={(e) => set({ ...filters, open: e.target.checked })}
+                />
+                可申购（含限额）
+              </label>
+            )}
             {cn && (
               <label className="cash3">
                 <input
@@ -709,6 +770,7 @@ function RankRow({
             <small>
               {ticker(r.symbol)}
               {r.fin?.sector ? ' · ' + r.fin.sector : ''}
+              {r.purchase && <span title={r.purchase}> · {purchaseClass(r.purchase)}</span>}
             </small>
           </button>
         </td>
@@ -738,7 +800,9 @@ function RankRow({
         ))}
         <td>
           <Spark values={r.points} c={trend >= 0 ? 'var(--up)' : 'var(--down)'} />
-          <small className="signal3">{r.action}</small>
+          <small className="signal3" title={r.reason}>
+            {r.action}
+          </small>
         </td>
         <td>
           <div className="actions">
@@ -832,6 +896,7 @@ export function Compare() {
   useEffect(() => {
     compare.forEach((s) => load(s, true))
   }, [compare, load])
+  const overlap = useOverlap(compare)
   const loaded = compare.filter((s) => series[s]?.length)
   const entries = loaded.map((s) => ({ s, name: q[s]?.name || ticker(s), bars: series[s] }))
   const a = entries.find((e) => e.s === left) || entries[0]
@@ -886,6 +951,7 @@ export function Compare() {
           </div>
         )}
       </Panel>
+      <PositionCompare result={overlap} />
       {compare.length > 0 && (
         <Panel
           title="共同区间表现"
@@ -974,6 +1040,13 @@ export function Compare() {
                       '比较这些标的的历史回报和风险，指出适用范围。',
                       JSON.stringify({
                         scope: '标的对比',
+                        disclosedOverlap: overlap.data?.map((v) => ({
+                          ...v,
+                          mutual: v.mutual.slice(0, 5),
+                        })),
+                        overlapNote: overlap.data?.length
+                          ? '同一报告期披露重仓的交集下限，重合是每只股票较小权重之和。仅列举前五只，不能推断最新持仓。'
+                          : undefined,
                         period,
                         order: '选择顺序',
                         from: dates[0],

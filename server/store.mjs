@@ -1,3 +1,5 @@
+import { alertMaterial } from '../shared/conversations.mjs'
+import { deviceInfo } from './device.mjs'
 import { briefing, due } from './briefing.mjs'
 import { research, nextState, changes } from './research.mjs'
 import { analyze } from './ai.mjs'
@@ -10,7 +12,9 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { norm } from '../shared/symbol.mjs'
 import { matchRule, operators } from '../shared/engine.mjs'
-import { quotes } from './markets.mjs'
+import { quotes, completed, history } from './markets.mjs'
+import { benchmarkFor } from './longseries.mjs'
+import { createReview, advanceReview } from '../shared/review.mjs'
 import { publicUrl } from './network.mjs'
 const dir = process.env.DATA_DIR || 'data'
 const file = path.join(dir, 'research.json')
@@ -60,25 +64,31 @@ function event(title, body, evidence = null) {
   const record = { id: id(), time: Date.now(), title, body, read: false }
   if (evidence) record.evidence = evidence
   db.events.unshift(record)
-  if (db.automatedAI && process.env.AI_ENDPOINT && process.env.AI_MODEL) {
+  const idAtCreation = db.autoDeviceId
+  if (
+    db.automatedAI &&
+    (idAtCreation ? idAtCreation === deviceInfo().id : process.env.AI_ENDPOINT && process.env.AI_MODEL)
+  ) {
     record.analysis = '正在生成 AI 解读…'
     explanations = explanations
       .then(async () => {
-        if (!db.automatedAI || !db.events.includes(record)) {
+        if (!db.automatedAI || db.autoDeviceId !== idAtCreation || !db.events.includes(record)) {
           record.analysis = '自动解读已关闭'
           save()
           return
         }
         try {
           const text = await analyze({
-            protocol: 'server',
+            protocol: idAtCreation ? 'device' : 'server',
+            deviceId: idAtCreation,
+            mode: 'quick',
             message:
               '根据以下提醒和证据，简述触发原因、一个反例及下一项核验条件。限 180 字，禁止交易指令。' +
-              JSON.stringify({ title, body, evidence }).slice(0, 7500),
+              alertMaterial(title, body, evidence),
           })
           record.analysis = text.slice(0, 700)
         } catch {
-          record.analysis = '自动解读未完成，请检查服务端模型连接。'
+          record.analysis = '自动解读未完成，请在系统设置检查模型连接。'
         }
         save()
       })
@@ -104,7 +114,11 @@ const symbol = z
 const edit = z.discriminatedUnion('type', [
   z.object({ type: z.literal('smart'), symbol }),
   z.object({ type: z.literal('daily'), enabled: z.boolean() }),
-  z.object({ type: z.literal('automatedAI'), enabled: z.boolean() }),
+  z.object({
+    type: z.literal('automatedAI'),
+    enabled: z.boolean(),
+    deviceId: z.string().uuid().optional(),
+  }),
   z.object({
     type: z.literal('subscribe'),
     scope: z.enum(Object.keys(universes)),
@@ -120,6 +134,7 @@ const edit = z.discriminatedUnion('type', [
       roe: z.number().nullable().optional(),
       growth: z.number().nullable().optional(),
       positive: z.boolean().optional(),
+      open: z.boolean().optional(),
       pe: z.number().positive().nullable(),
       sharpe: z.number().nullable(),
       roi: z.number().nullable(),
@@ -165,8 +180,14 @@ export async function change(body) {
       db.daily = a.enabled
       break
     case 'automatedAI':
-      if (a.enabled && !(process.env.AI_ENDPOINT && process.env.AI_MODEL))
-        throw Error('请先配置服务端模型')
+      if (
+        a.enabled &&
+        (a.deviceId
+          ? a.deviceId !== deviceInfo().id
+          : !(process.env.AI_ENDPOINT && process.env.AI_MODEL))
+      )
+        throw Error('请先配置默认模型或保存本机连接')
+      db.autoDeviceId = a.enabled ? a.deviceId : undefined
       db.automatedAI = a.enabled
       break
     case 'smart': {
@@ -181,6 +202,7 @@ export async function change(body) {
         enabled: true,
         checked: Date.now(),
         snapshot: nextState(d),
+        review: createReview(d, benchmarkFor(s, d.fund)),
       })
       break
     }
@@ -196,6 +218,7 @@ export async function change(body) {
           a.filters.growth != null)
       )
         throw Error('该条件仅适用于沪深 300')
+      if (isStock(a.scope) && a.filters.open) throw Error('申购条件仅适用于基金')
       if (!isStock(a.scope) && (a.mode === '价值' || a.filters.pe != null))
         throw Error('基金筛选不支持股票估值')
       if (db.subscriptions.length >= 12) throw Error('最多订阅 12 个榜单')
@@ -284,8 +307,48 @@ export async function checkSmart(force = false) {
         const current = nextState(d)
         if (rule.snapshot?.date && current.date && current.date < rule.snapshot.date)
           throw Error('观察日回退')
+        if (rule.snapshot?.period && current.period && current.period < rule.snapshot.period)
+          throw Error('报告期回退')
+        if (rule.snapshot?.team && current.team && current.team < rule.snapshot.team)
+          throw Error('管理记录回退')
+        // Old monitors acquire a forward-only baseline at upgrade, never
+        // invented from revised historical financial statements.
+        if (!rule.review) rule.review = createReview(d, benchmarkFor(rule.symbol, d.fund))
+        const book = rule.review
+        if (
+          book &&
+          (book.results.length < 3 ||
+            (book.reference && book.results.some((x) => x.comparison == null))) &&
+          current.state !== 'paused' &&
+          current.date > book.created &&
+          (!book.last ||
+            current.date > book.last ||
+            book.warning ||
+            (book.reference && book.results.some((x) => x.comparison == null)))
+        ) {
+          try {
+            const asset = await history(rule.symbol)
+            const bars = d.fund ? asset : completed(rule.symbol, asset)
+            const ref = book.reference?.id
+            const prices = ref
+              ? await history(ref)
+                  .then((x) => completed(ref, x))
+                  .catch(() => [])
+              : []
+            if (!rule.enabled || !db.smart.includes(rule)) continue
+            rule.review = advanceReview(book, bars, prices, current.date)
+          } catch {
+            book.warning = '复盘数据暂时不可用，稍后重试'
+          }
+        }
         const diff = changes(rule.snapshot, current)
         if (diff.length) {
+          if (rule.review) {
+            rule.review.changes = [
+              { date: current.date, items: diff, at: Date.now() },
+              ...rule.review.changes,
+            ].slice(0, 20)
+          }
           const t = d.timing
           const info = [
             t.date,
@@ -297,18 +360,25 @@ export async function checkSmart(force = false) {
           ].filter(Boolean)
           event(rule.name + ' · ' + diff.join(' / '), info.join('　'), {
             symbol: d.symbol,
+            previous: rule.snapshot,
+            changed: diff,
             timing: t,
             fin: d.reports[0],
             peer: d.peer,
             team: d.team?.current,
           })
         }
-        if (current.state !== 'paused')
+        if (current.state !== 'paused') {
+          if (!current.period && rule.snapshot?.period)
+            for (const k of ['adjusted', 'roe', 'growth', 'operating', 'bank', 'stale'])
+              current[k] = rule.snapshot[k]
           rule.snapshot = {
             ...current,
             period: current.period || rule.snapshot?.period || '',
             team: current.team || rule.snapshot?.team || '',
+            manager: current.manager || rule.snapshot?.manager || '',
           }
+        }
         rule.error = current.state === 'paused' ? current.reason : ''
       } catch {
         rule.error = '数据暂不可用，保留上次状态'
@@ -358,7 +428,7 @@ async function monitor() {
         (r) => r.name + ' (' + r.symbol + ') ' + r.score.toFixed(1) + ' 分 · ' + r.date,
       )
       event('新进前五 · ' + rule.title, changes.join('，') + '。历史评分，仅供复核。', {
-        entrants: result.entrants.map(({ symbol, name, action, fin, score, roi, sharpe, dd }) => ({
+        entrants: result.entrants.map(({ symbol, name, action, fin, score, roi, sharpe, dd, near }) => ({
           symbol,
           name,
           action,
@@ -366,7 +436,8 @@ async function monitor() {
           score,
           roi,
           sharpe,
-          dd,
+          near,
+          periodMaxDrawdownPct: dd,
         })),
       })
     }

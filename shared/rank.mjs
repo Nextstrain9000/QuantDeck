@@ -1,4 +1,4 @@
-import { peers, diversify, themes } from './insight.mjs'
+import { purchaseClass, peers, diversify, themes } from './insight.mjs'
 import { avg, stats } from './engine.mjs'
 export const universes = {
   cn: '沪深 300',
@@ -144,11 +144,17 @@ export function rank(rows, months, mode, stock, domestic = false) {
           metric != null && metric <= 0
             ? 0
             : metric > 0 && values.length >= 4
-              ? Math.round(percentile(values, metric, true))
+              ? Math.round(percentile([...values, metric], metric, true))
               : 50
         const f = r.fin
         const profitGrowth =
-          f?.stale || f?.turnaround ? 50 : f?.profit != null && f.profit <= 0 ? 0 : grade(r, 'growth')
+          !f || f.stale
+            ? 50
+            : (f.adjusted != null && f.adjusted <= 0) || (f.profit != null && f.profit <= 0)
+              ? 0
+              : f.turnaround
+                ? 50
+                : grade(r, 'growth')
         const growth = Math.round((grade(r, 'revenueGrowth') + profitGrowth) / 2)
         const cash =
           !f || f.stale || f.bank
@@ -181,6 +187,7 @@ export function rank(rows, months, mode, stock, domestic = false) {
 export function passes(row, filters) {
   return (
     (!filters.action || row.action === filters.action) &&
+    (!filters.open || ['开放申购', '限大额'].includes(purchaseClass(row.purchase))) &&
     (!filters.sector || row.fin?.sector === filters.sector) &&
     (!filters.theme || themes[filters.theme]?.test(row.fin?.sector || '')) &&
     (filters.roe == null || (!row.fin?.stale && row.roe != null && row.roe >= filters.roe)) &&
@@ -200,6 +207,7 @@ export function ruleName(rule) {
     rule.months === 12 ? '近1年' : '近' + rule.months + '月',
     rule.mode,
     f.action,
+    f.open ? '可申购（含限额）' : '',
     f.theme,
     f.sector,
     f.diverse ? '行业分散' : '',

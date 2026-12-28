@@ -1,4 +1,5 @@
-const { app, BrowserWindow, shell, dialog, Menu, session } = require('electron')
+const { app, BrowserWindow, shell, dialog, Menu, session, safeStorage } = require('electron')
+const { randomUUID } = require('node:crypto')
 const { join } = require('node:path')
 const { once } = require('node:events')
 const { mkdirSync } = require('node:fs')
@@ -47,6 +48,28 @@ async function start() {
   process.env.DATA_DIR = join(dir, 'data')
   process.env.HOST = '127.0.0.1'
   process.env.PORT = '43179'
+  // Only the app's own top-level web contents can use its saved connection.
+  // Electron serves the packaged UI itself. Retire the old PWA shell
+  // without touching user settings, cookies, or the research database.
+  await session.defaultSession.clearStorageData({ origin, storages: ['serviceworkers', 'cachestorage'] })
+  const desktopToken = randomUUID()
+  const vault = await import(pathToFileURL(join(app.getAppPath(), 'server', 'device.mjs')).href)
+  await vault.installDevice(safeStorage, dir, desktopToken)
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['http://127.0.0.1/*'] },
+    (details, callback) => {
+      const headers = details.requestHeaders
+      if (
+        win &&
+        !win.isDestroyed() &&
+        details.webContentsId === win.webContents.id &&
+        details.url.startsWith(origin + '/api/') &&
+        win.webContents.getURL().startsWith(origin + '/')
+      )
+        headers['X-QuantDeck-Desktop'] = desktopToken
+      callback({ requestHeaders: headers })
+    },
+  )
   const { server: local } = await import(
     pathToFileURL(join(app.getAppPath(), 'server', 'main.mjs')).href
   )

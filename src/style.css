@@ -92,8 +92,7 @@ a:focus-visible {
   outline: 3px solid #88aaff;
   outline-offset: 3px;
 }
-button svg,
-.aiLogo svg {
+button svg {
   flex-shrink: 0;
 }
 svg.lucide {
@@ -1378,117 +1377,6 @@ dialog::backdrop {
   margin: 0;
   font-size: 11px;
 }
-.assistant {
-  display: flex;
-  flex-direction: column;
-  min-height: 580px;
-  height: calc(100dvh - 226px);
-}
-.assistant h2 svg {
-  color: var(--blue);
-}
-.messages {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  padding: 16px clamp(18px, 5vw, 100px);
-}
-.intro {
-  margin: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 17px;
-}
-.aiLogo {
-  display: grid;
-  place-items: center;
-  width: 62px;
-  height: 62px;
-  border-radius: 21px;
-  background: linear-gradient(140deg, #82beff, #4368ff 65%, #a58aff);
-  color: white;
-  box-shadow: 0 5px 22px #386bff21;
-}
-.aiLogo svg {
-  height: 30px;
-  width: 30px;
-}
-.intro h2 {
-  font-size: 25px;
-}
-.intro p {
-  color: var(--muted);
-  font-size: 13px;
-}
-.suggestions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.suggestions button {
-  padding: 12px 15px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  font-size: 13px;
-}
-.message {
-  align-self: flex-start;
-  max-width: 88%;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.message > div {
-  border-radius: 6px 14px 14px 14px;
-  background: var(--soft);
-  line-height: 1.9;
-  padding: 12px 17px;
-  margin-top: 5px;
-  text-align: left;
-}
-.message.user {
-  align-self: flex-end;
-  text-align: right;
-}
-.message.user > div {
-  border-radius: 14px 6px 14px 14px;
-  background: var(--hover);
-}
-.composer {
-  margin: 16px clamp(18px, 5vw, 100px) 12px;
-  padding: 10px 14px 12px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  box-shadow: 0 3px 16px #19286e09;
-}
-.composer:focus-within {
-  border-color: #91affd;
-}
-.composer textarea {
-  resize: none;
-  box-shadow: none;
-  border: none;
-  height: 64px;
-  font-size: 14px;
-  padding: 6px;
-}
-.composer label {
-  font-size: 12px;
-  color: var(--second);
-}
-.composer .btn {
-  padding: 0;
-  width: 36px;
-}
-.assistant > .fine {
-  text-align: center;
-  margin-bottom: 14px;
-}
 @media (min-width: 1400px) {
   .kpi {
     padding-top: 19px;
@@ -1784,9 +1672,6 @@ dialog::backdrop {
   .globalSearch kbd {
     display: none;
   }
-  .assistant {
-    height: calc(100dvh - 220px);
-  }
 }
 @media (max-width: 660px) {
   .layout {
@@ -2023,8 +1908,7 @@ dialog::backdrop {
   }
   input:not([type='checkbox']),
   select,
-  textarea,
-  .composer textarea {
+  textarea {
     font-size: 16px;
   }
   .searchInput input:not([type='checkbox']) {
@@ -2035,55 +1919,6 @@ dialog::backdrop {
   }
   .notice {
     font-size: 12px;
-  }
-  .assistant {
-    min-height: 460px;
-    height: calc(100dvh - 220px);
-  }
-  .assistant .panelHead h2 {
-    display: none;
-  }
-  .intro h2 {
-    font-size: 18px;
-  }
-  .intro {
-    gap: 10px;
-  }
-  .intro p,
-  .suggestions button,
-  .message {
-    font-size: 12px;
-  }
-  .suggestions {
-    gap: 6px;
-  }
-  .suggestions button {
-    padding: 7px 10px;
-  }
-  .aiLogo {
-    width: 44px;
-    height: 44px;
-    border-radius: 14px;
-  }
-  .aiLogo svg {
-    height: 23px;
-  }
-  .assistant .fine,
-  .composer label {
-    font-size: 10px;
-  }
-  .messages {
-    padding: 10px 14px;
-  }
-  .composer {
-    margin: 10px;
-    padding: 7px 9px;
-  }
-  .composer textarea {
-    height: 53px;
-  }
-  .message {
-    max-width: 95%;
   }
 }
 @media (max-width: 370px) {

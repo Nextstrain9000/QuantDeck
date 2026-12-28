@@ -1,10 +1,14 @@
-import { themes, diversify } from '../shared/insight.mjs'
-import { rank } from '../shared/rank.mjs'
+import { selectResearch, screenExplanation } from '../shared/selection.mjs'
+import { auditBrief, type Audit } from './Scorecard'
+import { sensitivity, drivers } from '../shared/factors.mjs'
+import { DossierStudy } from './Evidence'
+import type { earningsBridge, levels, valuationLens } from '../shared/accounting.mjs'
+import { rank, universes } from '../shared/rank.mjs'
 import { useEffect, useState } from 'react'
 import { Sparkles, BellPlus, ArrowUpRight, ChevronDown, Activity } from 'lucide-react'
 import { useApp, Button, Panel, Empty, Spark } from './ui'
 import { api, pct, fmt, err, signed } from './data'
-import { norm } from '../shared/symbol.mjs'
+import { focusOf, focusCode, screenIntent } from '../shared/conversations.mjs'
 
 export type Financial = {
   period: string
@@ -33,7 +37,14 @@ export type Financial = {
   conversion: number | null
   cashChange: number | null
 }
-export type Peer = { metric: string; count: number; median: number | null; discount: number | null }
+export type Peer = {
+  from?: string
+  to?: string
+  metric: string
+  count: number
+  median: number | null
+  discount: number | null
+}
 type Team = { team: string; start: string; end: string | null; roi: number | null; days: number | null }
 type Term = {
   comparison: {
@@ -59,6 +70,8 @@ type Term = {
   full: boolean
 }
 type Timing = {
+  financeOK?: boolean
+  eligibility?: string
   state: string
   label: string
   date: string
@@ -71,6 +84,10 @@ type Timing = {
   reasons: string[]
 }
 export type Dossier = {
+  bridge: ReturnType<typeof earningsBridge>
+  levels: ReturnType<typeof levels>
+  valuation: ReturnType<typeof valuationLens>
+  checkpoints: string[]
   name: string
   symbol: string
   price: number
@@ -78,6 +95,7 @@ export type Dossier = {
   notes: string[]
   peer?: Peer
   peerDate?: string
+  quoteDate?: string
   team?: Term
   fund?: { status: string; cash: boolean; benchmark: string }
   timing: Timing
@@ -203,11 +221,13 @@ export function Insights({ s }: { s: string }) {
       <p>
         {t.date} · {t.reasons.join(' ')}
       </p>
+      <DossierStudy d={d} />
       {!!t.checks.length && (
         <details>
           <summary>
             查看建仓与补仓条件 <ChevronDown size={14} />
           </summary>
+          {t.eligibility && <p>财务与申购要求 · {t.eligibility}</p>}
           {t.checks.map((c) => (
             <p key={c.name}>
               <strong>
@@ -254,6 +274,10 @@ export function Insights({ s }: { s: string }) {
           />
           <p>
             PE {fmt(d.pe)} · PB {fmt(d.pb)}　{valuation(d.peer)}
+            <br />
+            估值报价 {d.quoteDate || '—'}
+            {d.peer?.to &&
+              ' · 同行 ' + (d.peer.from === d.peer.to ? d.peer.to : d.peer.from + ' 至 ' + d.peer.to)}
           </p>
           <p>{d.notes.join(' ')}</p>
           <details>
@@ -297,7 +321,8 @@ export function Insights({ s }: { s: string }) {
             </div>
             <p>
               各期为当年累计，宜同比核对。自由现金流估算为经营现金净额减购建长期资产支出。同行限沪深 300
-              内同细分行业正估值样本，金融业比较 PB。成分日期 {d.peerDate || '—'}。
+              内同细分行业正估值样本，金融业比较 PB。排除自身，同行与本股报价日最多相隔 8
+              天，盘中估值可能变化。
             </p>
           </details>
         </>
@@ -594,77 +619,11 @@ export function localInsight(d: Dossier) {
         m.notes.join(' ')
       : '',
     d.fund?.status,
+    ...(d.checkpoints || []),
     '来源 · ' + d.source + (f ? '、东方财富财报' : '') + '。观察条件不包含账户、成本或仓位。',
   ]
     .filter(Boolean)
     .join('\n\n')
-}
-export function QuickResearch() {
-  const { ask, thinking, inspect } = useApp()
-  const [kind, pick] = useState('股票'),
-    [input, set] = useState(''),
-    [note, msg] = useState('')
-  const submit = async () => {
-    const q = input.trim()
-    if (!q) return
-    let symbol = kind === '基金' ? (/^\d{6}$/.test(q) ? 'f' + q : '') : norm(q)
-    try {
-      if (!symbol) {
-        const r = await api<{ symbol: string; name: string }[]>(
-          'search?q=' + encodeURIComponent(q) + (kind === '基金' ? '&type=fund' : ''),
-        )
-        const best = r.find((x) => x.name === q) || (r.length === 1 ? r[0] : undefined)
-        if (!best) {
-          msg(r.length ? '匹配多只标的，请使用精确代码。' : '未找到该标的。')
-          return
-        }
-        symbol = best.symbol
-      }
-      msg('')
-      ask(
-        '研究 ' + q + ' 的财务或团队表现，判断建仓和补仓观察条件及失效风险。',
-        JSON.stringify({ target: symbol }),
-      )
-    } catch (e) {
-      msg(err(e))
-    }
-  }
-  return (
-    <div className="quick3">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          submit()
-        }}
-      >
-        <select aria-label="研究类型" value={kind} onChange={(e) => pick(e.target.value)}>
-          <option>股票</option>
-          <option>基金</option>
-        </select>
-        <input
-          aria-label="研究代码"
-          value={input}
-          onChange={(e) => set(e.target.value)}
-          placeholder={kind === '基金' ? '基金代码，如 110022' : '名称或代码，如 300750'}
-          maxLength={28}
-        />
-        <Button className="primary" disabled={thinking || !input.trim()}>
-          研判
-        </Button>
-      </form>
-      {note && <small>{note}</small>}
-      <button
-        className="more"
-        onClick={() => {
-          const s = kind === '基金' ? (/^\d{6}$/.test(input) ? 'f' + input : '') : norm(input)
-          if (s) inspect(s)
-          else msg('请输入完整代码后查看详情')
-        }}
-      >
-        查看详情与设置智能监测 <ArrowUpRight size={14} />
-      </button>
-    </div>
-  )
 }
 export async function buildContext(
   message: string,
@@ -675,20 +634,20 @@ export async function buildContext(
   if (raw === '') return ''
   const explicit = JSON.parse(raw || '{}')
   const last = JSON.parse(previous || '{}')
-  const code = message.match(/(?:^|[^0-9])([0-9]{6})(?:[^0-9]|$)/)?.[1]
+  const code = focusCode(message)
   let target =
-    explicit.target ||
-    explicit.quote?.symbol ||
-    (explicit.code ? 'f' + explicit.code : explicit.metrics?.symbol) ||
-    (!raw && code ? (message.includes('基金') ? 'f' + code : norm(code)) : null)
+    focusOf(explicit) ||
+    explicit.event?.evidence?.symbol ||
+    (!raw && code) ||
+    (!raw && last.dossier?.symbol)
   const cyc = /康波|宏观|经济周期|PMI|通胀|通缩|周期情景/i.test(message)
-  const technology = /科技股|科技成长|科技板块/.test(message)
-  const screening = /建仓|补仓/.test(message)
+  const { scope, theme, mode, requested, timing: screening, stock, domestic } = screenIntent(message)
+  const technology = theme === '科技成长'
   if (
     !raw &&
-    !code &&
+    !target &&
     !cyc &&
-    !technology &&
+    !requested &&
     /财报|建仓|补仓|现金流|估值|走势|股票|ROE|分析|风险/i.test(message)
   ) {
     const pool = await api<{ rows: { name: string; symbol: string }[] }>('discover/cn')
@@ -696,85 +655,134 @@ export async function buildContext(
     if (matching.length === 1) target = matching[0].symbol
   }
   const listQuery =
-    !raw &&
-    (technology ||
-      (!target && (!last.dossier || message.includes('筛选')) && screening) ||
-      (/榜单/.test(message) && !JSON.parse(base).candidates))
-  const tape = cyc || technology || target || explicit.dossier || explicit.candidates || explicit.pulse
+    !raw && !target && (requested || (/榜单/.test(message) && !JSON.parse(base).candidates))
+  if (target || explicit.dossier) {
+    const d: Dossier = explicit.dossier || (await api<Dossier>('research/' + encodeURIComponent(target)))
+    if (d.symbol !== target) throw Error('标的资料不一致，请重新选择')
+    return JSON.stringify({
+      dossier: { ...d, reports: d.reports.slice(0, 3) },
+      tracking: explicit.tracking || (target === last.dossier?.symbol ? last.tracking : undefined),
+      event: explicit.event || (target === last.dossier?.symbol ? last.event : undefined),
+      grades: explicit.grades,
+      selected: explicit.metrics,
+      from: explicit.from,
+      factors: explicit.factors,
+      weights: explicit.weights,
+      pulse: cyc
+        ? await api<PulseData>('pulse')
+            .then((p) => ({ ...p, economic: p.economic.map(({ values, ...m }) => m) }))
+            .catch(() => undefined)
+        : undefined,
+    })
+  }
+  const tape = cyc || technology || explicit.pulse
   const pulse = tape
     ? explicit.pulse || (await api<PulseData>('pulse').catch(() => undefined))
     : undefined
   const minimal = pulse
     ? { ...pulse, economic: pulse.economic.map(({ values, ...m }: MacroPoint) => m) }
     : undefined
-  if (target || explicit.dossier) {
-    const d: Dossier = explicit.dossier || (await api<Dossier>('research/' + target))
-    return JSON.stringify({
-      dossier: { ...d, reports: d.reports.slice(0, 3) },
-      pulse: minimal,
-      selected: explicit.metrics,
-    })
-  }
   if (listQuery) {
-    const data = await api<{
-      rows: {
-        name: string
-        symbol: string
-        fin?: Financial
-        pe: number | null
-        action: string
-        trend: number
-        periods: Record<number, { roi: number; sharpe: number; dd: number }>
-      }[]
-      updated: number
-      busy: boolean
-    }>('discover/cn')
-
-    type Pick = (typeof data.rows)[number] & {
-      fin: Financial
+    type ScreenRow = {
+      near?: { close: number; ma20: number; ma60: number; drawdown60: number }
+      quoteDate?: string
+      peer?: Peer
+      purchase?: string
+      reason?: string
+      financeOK?: boolean
+      name: string
+      symbol: string
+      fin?: Financial
+      pe: number | null
+      pb: number | null
+      date: string
+      action: string
+      grades: number[]
       roi: number
       sharpe: number
       dd: number
       score: number
-      date: string
     }
-    const stocks: Pick[] = diversify(
-      rank(data.rows, 12, technology ? '成长' : '综合', true, true).filter(
-        (r: Pick) =>
-          r.fin &&
-          (!technology || themes['科技成长'].test(r.fin.sector)) &&
-          (!screening ||
-            (r.action === '补仓观察' && message.includes('补仓')) ||
-            (r.action === '建仓观察' && message.includes('建仓'))),
-      ),
-      true,
+    const data = await api<{
+      rows: ScreenRow[]
+      audit?: Audit
+      total: number
+      updated: number
+      busy: boolean
+      error?: string
+    }>('discover/' + scope)
+    const title = universes[scope as keyof typeof universes]
+    const all: ScreenRow[] = rank(data.rows, 12, mode, stock, domestic)
+    const book = sensitivity(all, scope)
+    if (!data.updated || data.total === 0 || all.length < data.total * 0.7)
+      throw Error(
+        data.busy
+          ? '正在扫描' + title + '。待本轮数据完整后点击重试。'
+          : '当前有效样本不足，请检查榜单覆盖率。',
+      )
+    if (domestic && all.filter((r) => r.fin && !r.fin.stale).length < data.total * 0.7)
+      throw Error('可核实财报的股票不足七成，本轮暂不比较。')
+    const {
+      picks,
+      screen,
+    }: { picks: ScreenRow[]; screen: ReturnType<typeof selectResearch>['screen'] } = selectResearch(
+      all,
+      { theme, domestic, stock, timing: screening },
+      message,
     )
-    if (!stocks.length)
-      throw Error(data.busy ? '请等待沪深 300 财报与行情扫描完成。' : '暂无符合条件且具有财报的标的。')
+    if (!picks.length)
+      throw Error(
+        '在' +
+          title +
+          (theme ? ' · ' + theme : '') +
+          '内暂无符合条件的标的。' +
+          screenExplanation(screen),
+      )
     return JSON.stringify({
-      scope: '沪深 300' + (technology ? ' · 科技成长' : '') + (screening ? ' · 择时观察' : ''),
+      scope: title + (theme ? ' · ' + theme : '') + (screening ? ' · 择时观察' : ''),
       period: '近1年',
-      order: (technology ? '成长' : '综合') + '模型 · 行业轮选',
-      completed: !data.busy,
+      order: mode + '模型' + (domestic ? ' · 行业轮选' : ''),
+      screen,
+      completed: !data.busy && !data.error,
+      available: picks.length,
+      universe: stock
+        ? domestic
+          ? '沪深 300 当期成分，限有效财报'
+          : '固定港股或美股样本，未核对财报'
+        : '天天基金同类近一年榜前 240 条去重后取前 60 只，存在预筛偏差，需单独核实申购和经理',
       pulse: minimal,
-      candidates: stocks
-        .slice(0, 6)
-        .map(({ name, symbol, fin, action, pe, roi, sharpe, dd, score, date }) => ({
+      rankTest: auditBrief(data.audit, mode),
+      candidates: picks.slice(0, 6).map((row) => {
+        const { name, symbol, fin, action, pe, pb, roi, sharpe, dd, score, date } = row
+        const info = book.get(symbol)
+        return {
           name,
           symbol,
-          sector: fin.sector,
-          roe: fin.roe,
-          report: fin.period,
-          profitYoY: fin.growth,
-          revenueYoY: fin.revenueGrowth,
           action,
+          reason: row.reason,
+          near: row.near,
+          purchase: row.purchase,
+          quoteDate: row.quoteDate,
+          peer: row.peer,
           pe,
+          pb,
           roi,
           sharpe,
           dd,
           score,
           date,
-        })),
+          sector: fin?.sector,
+          report: fin?.period,
+          roe: fin?.roe,
+          profitYoY: fin?.growth,
+          revenueYoY: fin?.revenueGrowth,
+          adjustedCNY: fin?.adjusted,
+          operatingCashCNY: fin?.operating,
+          freeCashCNY: fin?.free,
+          drivers: drivers(row, mode, scope),
+          stability: { ranks: info?.ranks, top: info?.top, total: book.size },
+        }
+      }),
     })
   }
   if (!raw && cyc) {
@@ -782,7 +790,13 @@ export async function buildContext(
     return JSON.stringify({ pulse: minimal })
   }
   if (raw) return JSON.stringify({ ...explicit, pulse: minimal })
-  if (previous && !/榜单|自选/.test(message) && (last.dossier || last.candidates || last.pulse))
+  if (!last.dossier && /这只|这个股|该股|这支|这家|这款|这一个|什么时候.*[建补加]仓/.test(message))
+    throw Error('请先选择要研究的股票或基金，再发送问题。')
+  if (
+    previous &&
+    !/榜单|自选/.test(message) &&
+    (last.dossier || last.candidates || last.pulse || last.event)
+  )
     return previous
   return base
 }

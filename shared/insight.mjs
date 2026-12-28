@@ -15,11 +15,34 @@ export function median(xs) {
 export function peers(rows, r) {
   const industry = r.fin?.sector
   const field = r.fin?.bank ? 'pb' : 'pe'
-  const group = industry ? rows.filter((x) => x.fin?.sector === industry && x[field] > 0) : []
+  const current = Date.parse(r.quoteDate || r.asOf?.slice(0, 10))
+  const group = industry
+    ? rows.filter(
+        (x) =>
+          x.symbol !== r.symbol &&
+          !x.fin?.stale &&
+          x.fin?.sector === industry &&
+          x[field] > 0 &&
+          (!Number.isFinite(current) || Math.abs(Date.parse(x.quoteDate) - current) <= 8 * 86400000),
+      )
+    : []
+  const dates = group
+    .map((x) => x.quoteDate)
+    .filter(Boolean)
+    .sort()
+
   const values = group.map((x) => x[field])
   const middle = median(values)
   const discount = values.length >= 4 && r[field] > 0 ? (r[field] / middle - 1) * 100 : null
-  return { metric: field.toUpperCase(), count: group.length, median: middle, discount, values }
+  return {
+    from: dates[0],
+    to: dates.at(-1),
+    metric: field.toUpperCase(),
+    count: group.length,
+    median: middle,
+    discount,
+    values,
+  }
 }
 export function diversify(rows, on) {
   if (!on) return rows
@@ -67,6 +90,51 @@ export function reportNotes(f) {
   return notes
 }
 const fixed = (x) => Number(x.toFixed(4))
+export function priceConditions(bars) {
+  const x = bars.map((b) => b.price)
+  const ma = (n, lag = 0) => avg(x.slice(x.length - n - lag, x.length - lag))
+  const ma20 = ma(20),
+    ma60 = ma(60),
+    price = x.at(-1)
+  const dd = fixed((price / Math.max(...x.slice(-60)) - 1) * 100)
+  const cross = [1, 2, 3].some((i) => x.at(-1 - i) <= ma(20, i)) && price > ma20
+  const rising = ma60 >= ma(60, 5)
+  const trend = ma20 > ma60 && rising
+  const rebound = price > ma20 && price > x.at(-2) && price > x.at(-4)
+  const risk = (price < ma60 && x.at(-2) < ma(60, 1)) || dd <= -15
+  const entry = trend && cross && dd > -4 && price <= ma20 * 1.06
+  const add = trend && dd <= -4 && dd > -12 && rebound
+  return { ma20, ma60, price, dd, risk, trend, entry, add }
+}
+export function purchaseClass(tags) {
+  if (!tags || /待核实/.test(tags)) return '待核实'
+  if (/暂停申购|封闭|暂停购买|不开放申购|停止申购/.test(tags)) return '暂停或受限'
+  if (/^(?:限大额|限制大额申购|暂停大额申购)/.test(tags)) return '限大额'
+  return /^开放申购/.test(tags) ? '开放申购' : '暂停或受限'
+}
+// A missing sales status can never establish eligibility, even when the
+// return series exhibits a textbook entry or rebound.
+export function withPurchase(timing, tags) {
+  const cls = purchaseClass(tags),
+    ok = ['开放申购', '限大额'].includes(cls)
+  const blocked = !ok && ['entry', 'add'].includes(timing.state)
+  const reasons = blocked
+    ? ['申购状态不明或受限，暂缓入场观察。']
+    : timing.reasons.map((r) =>
+        r.startsWith('仅按行情') ? '采用公开净值收益，未计申赎费用和个人持仓成本。' : r,
+      )
+  reasons.push('申购信息 · ' + (tags || '待核实') + '。请核实销售渠道与限额。')
+  const checks = timing.checks.map((c) => (!ok && c.name.includes('仓') ? { ...c, ok: false } : c))
+  checks.push({ name: '申购核对', ok, detail: (tags || '待核实') + '，仅作渠道状态参考' })
+  return {
+    ...timing,
+    ...(blocked ? { state: 'wait', label: '继续观察' } : {}),
+    reasons,
+    checks,
+    financeOK: ok && timing.financeOK,
+    eligibility: '申购开放或限大额，须核实实际限额和渠道。按净值收益序列判断趋势',
+  }
+}
 export function signal(
   bars,
   { fin = null, requiresReport = false, cash = false } = {},
@@ -92,17 +160,7 @@ export function signal(
     return pause('有效日线不足 70 条或时间序列异常。')
   const age = now - Date.parse(date)
   if (age < -86400000 || age > 8 * 86400000) return pause('最新观察日异常或滞后超过 8 天。')
-  const x = bars.map((b) => b.price)
-  const ma = (n, lag = 0) => avg(x.slice(x.length - n - lag, x.length - lag))
-  const ma20 = ma(20),
-    ma60 = ma(60),
-    price = last.price
-  const dd = fixed((price / Math.max(...x.slice(-60)) - 1) * 100)
-  const cross = [1, 2, 3].some((i) => x.at(-1 - i) <= ma(20, i)) && price > ma20
-  const rising = ma60 >= ma(60, 5)
-  const trend = ma20 > ma60 && rising
-  const rebound = price > ma20 && price > x.at(-2) && price > x.at(-4)
-  const risk = (price < ma60 && x.at(-2) < ma(60, 1)) || dd <= -15
+  const { ma20, ma60, price, dd, risk, trend, entry, add } = priceConditions(bars)
   const reportMissing =
     requiresReport &&
     (!fin ||
@@ -110,17 +168,17 @@ export function signal(
       fin.roe == null ||
       fin.profit == null ||
       fin.growth == null ||
+      fin.adjusted == null ||
       (!fin.bank && fin.operating == null))
   const weak =
     fin &&
     !fin.stale &&
     ((fin.profit != null && fin.profit <= 0) ||
       (fin.roe != null && fin.roe <= 0) ||
+      (fin.adjusted != null && fin.adjusted <= 0) ||
       (fin.growth != null && fin.growth <= -20) ||
       (!fin.bank && fin.operating != null && fin.operating < 0))
   const pauseAdd = !!(weak || reportMissing)
-  const entry = trend && cross && dd > -4 && price <= ma20 * 1.06
-  const add = trend && dd <= -4 && dd > -12 && rebound
   const state = risk || weak ? 'risk' : pauseAdd ? 'wait' : add ? 'add' : entry ? 'entry' : 'wait'
   const checks = [
     { name: '趋势', ok: trend, detail: '20 日均线高于 60 日均线，60 日均线不低于 5 个观察日前' },
@@ -137,13 +195,21 @@ export function signal(
     {
       name: '风险约束',
       ok: !risk && !pauseAdd,
-      detail: '连续两日低于 60 日线或回撤达到 15% 时提示风险。A 股另核对盈利、ROE 和经营现金流',
+      detail:
+        '连续两日低于 60 日线或回撤达到 15% 时提示风险。A 股另核对归母与扣非盈利、ROE 和经营现金流',
     },
   ]
   const reasons = []
-  if (risk) reasons.push(dd <= -15 ? '60 日高点以来回撤达到 15%。' : '连续两次收盘低于 60 日均线。')
+  if (risk)
+    reasons.push(
+      dd <= -15
+        ? '距 60 日高点 ' + dd.toFixed(2) + '%，已触发 15% 回撤阈值。'
+        : '连续两次收盘低于 60 日均线。',
+    )
   if (weak) {
     if (fin.profit != null && fin.profit <= 0) reasons.push('本期归母净利润非正。')
+    if (fin.adjusted != null && fin.adjusted <= 0)
+      reasons.push('本期扣非净利润非正，账面扭亏不代表经常性盈利恢复。')
     if (fin.roe != null && fin.roe <= 0) reasons.push('本期加权 ROE 非正。')
     if (fin.growth != null && fin.growth <= -20)
       reasons.push('归母净利润同比下降 ' + Math.abs(fin.growth).toFixed(1) + '%。')
@@ -166,6 +232,13 @@ export function signal(
     state,
     label: { entry: '建仓观察', add: '补仓观察', risk: '风险复核', wait: '继续观察' }[state],
     date,
+    financeOK: !pauseAdd,
+    requiresReport,
+    eligibility: requiresReport
+      ? fin?.bank
+        ? '累计归母、扣非、加权 ROE 均为正，归母同比降幅小于 20%，财报有效'
+        : '累计归母、扣非、加权 ROE 均为正，归母同比降幅小于 20%，累计经营现金流非负，财报有效'
+      : '仅核对行情及适用的申购限制',
     ma20: fixed(ma20),
     ma60: fixed(ma60),
     dd: fixed(dd),

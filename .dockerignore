@@ -8,3 +8,7 @@ data
 
 .build
 release
+
+ai-connection.bin*
+*-研究记录.txt
+*-研究输入.json
