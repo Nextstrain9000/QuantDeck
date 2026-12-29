@@ -132,7 +132,8 @@ const aiSchema = aiConnection.extend({
 app.post('/api/ai/device', async (req, res) => {
   if (!deviceAccess(req)) return res.sendStatus(403)
   await editDevice(req.body)
-  if (db.autoDeviceId) await change({ type: 'automatedAI', enabled: false })
+  if (db.autoDeviceId && req.body.action !== 'unlock')
+    await change({ type: 'automatedAI', enabled: false })
   res.json(state(req))
 })
 app.post('/api/ai/models', async (req, res) =>

@@ -100,6 +100,7 @@ export function Connections() {
         )
           return
         work('save')
+        report('正在等待系统加密存储，请查看系统授权窗口。')
         const fresh = await saveDevice({ ...a, action: 'save' })
         next = { ...saved(fresh.device?.id), stream: a.stream }
         change(next)
@@ -108,6 +109,19 @@ export function Connections() {
       setAI(next)
       toast('AI 连接已保存')
       report('已应用到投研助手与页面解读。')
+    } catch (e) {
+      report(err(e))
+    } finally {
+      work('')
+    }
+  }
+  async function unlock() {
+    work('unlock')
+    report('正在尝试读取已保存的连接，请查看系统授权窗口。')
+    try {
+      const fresh = await saveDevice({ action: 'unlock' })
+      if (fresh.device?.id) change(saved(fresh.device.id))
+      report('本机连接已解锁。点击保存连接即可应用到助手。')
     } catch (e) {
       report(err(e))
     } finally {
@@ -202,7 +216,12 @@ export function Connections() {
             </button>
           </div>
           {db.device?.blocked && (
-            <p className="connectionNote">本机连接无法解密，请检查系统钥匙串或重新导入。</p>
+            <div className="connectionNote">
+              <p>本机连接尚未解锁，原文件已保留。请检查系统授权，或使用临时连接。</p>
+              <button type="button" className="more" onClick={unlock}>
+                重新解锁
+              </button>
+            </div>
           )}
           {(device || db.device?.blocked) && (
             <button type="button" className="more" onClick={forget}>

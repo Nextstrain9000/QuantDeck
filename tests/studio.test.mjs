@@ -326,3 +326,57 @@ test('a new evidence card starts a fresh prompt, then ordinary follow-ups keep t
   entries.at(-1).error = '无法连接'
   assert.deepEqual(recentTurns(entries), [])
 })
+
+test('a late keychain reply cannot overwrite settings or store plaintext after timeout', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-slow-'))
+  t.after(() => fs.rmSync(dir, { force: true, recursive: true }))
+  const file = path.join(dir, 'ai-connection.bin')
+  let late, unlock, stored
+  const fake = {
+    isAsyncEncryptionAvailable: async () => true,
+    encryptStringAsync: async (data) => {
+      stored = data
+      return Buffer.from('encrypted')
+    },
+    decryptStringAsync: async () => ({ result: stored }),
+  }
+  const fixture = {
+    action: 'save',
+    endpoint: 'https://example.org/v1',
+    model: 'initial',
+    key: 'fixture-key',
+    protocol: 'chat',
+  }
+  await installDevice(fake, dir, 'token', 40)
+  await editDevice(fixture)
+  const original = deviceInfo().id
+  fake.encryptStringAsync = () =>
+    new Promise((r) => {
+      late = r
+    })
+  await assert.rejects(editDevice({ ...fixture, model: 'second' }), /超时/)
+  assert.equal(deviceInfo().id, original)
+  assert.deepEqual(fs.readdirSync(dir), ['ai-connection.bin'])
+  assert.equal(fs.readFileSync(file, 'utf8'), 'encrypted')
+  await editDevice({ action: 'forget' })
+  late(Buffer.from('delayed'))
+  await new Promise((r) => setImmediate(r))
+  assert.equal(fs.existsSync(file), false)
+  fs.writeFileSync(file, 'encrypted')
+  fake.decryptStringAsync = () =>
+    new Promise((r) => {
+      unlock = r
+    })
+  await installDevice(fake, dir, 'new', 30)
+  assert.equal(deviceInfo().blocked, true)
+  assert.throws(() => savedProfile())
+  unlock({ result: stored })
+  await new Promise((r) => setImmediate(r))
+  assert.equal(deviceInfo().blocked, true)
+  fake.decryptStringAsync = async () => ({ result: stored })
+  await editDevice({ action: 'unlock' })
+  assert.equal(deviceInfo().id, original)
+  assert.equal(savedProfile().model, 'initial')
+  assert.equal(fs.readFileSync(file, 'utf8'), 'encrypted')
+  await editDevice({ action: 'forget' })
+})
