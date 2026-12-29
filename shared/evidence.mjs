@@ -1,3 +1,4 @@
+import { conflict, proofBrief, proofLabel } from './proof.mjs'
 import { entryBrief } from './decision-context.mjs'
 import { valuationBrief } from './expectations.mjs'
 import { styleBrief } from './style-analysis.mjs'
@@ -7,7 +8,14 @@ const pct = (n) => (n > 0 ? '+' : '') + n.toFixed(2) + '%'
 const amount = (n) =>
   Math.abs(n) >= 1e8 ? (n / 1e8).toFixed(2) + ' 亿元' : (n / 1e4).toFixed(2) + ' 万元'
 const points = (n) => (n > 0 ? '+' : '') + n.toFixed(2) + ' 个百分点'
-export function evaluateCase(d, review = null, filing = null, archive = null, positions = null) {
+export function evaluateCase(
+  d,
+  review = null,
+  filing = null,
+  archive = null,
+  positions = null,
+  proof = null,
+) {
   const supporting = [],
     opposing = [],
     next = [],
@@ -17,8 +25,12 @@ export function evaluateCase(d, review = null, filing = null, archive = null, po
     b = d.bridge
   const item = (condition, text) => (condition ? supporting : opposing).push(text)
   let headline = t.label
-  const disputed = !!filing?.check?.discrepancies?.length
-  if (disputed) {
+  const disputed = conflict({ filing, proof })
+  if (proof?.state === 'later') {
+    opposing.push('公告发布时间晚于行情观察日，旧收盘价未必反映披露的信息。')
+    next.push('待下一份已收盘行情可用后重新核验。')
+    headline = proofLabel(proof)
+  } else if (disputed) {
     opposing.push('公告和财报接口的利润数字不一致，须回原文核对。')
     next.push('先核对报表单位、原始披露与修订记录，暂缓依赖盈利数字的结论。')
     headline = '利润数据存在差异，先核对原文'
@@ -106,7 +118,8 @@ export function evaluateCase(d, review = null, filing = null, archive = null, po
           '。',
       )
     }
-    if (!filing?.check) caveats.push('本次未自动核对公告原文中的两项利润。')
+    if (proof?.state === 'partial') caveats.push(proofLabel(proof) + '，请核对原文、期间和表格单位。')
+    else if (!filing?.check) caveats.push('本次未自动核对公告原文中的两项利润。')
     if (!disputed) next.push(...(d.checkpoints || []))
   } else if (d.fund) {
     headline = d.fund.cash ? '货币基金不使用均线择时' : '先核对团队任期与申购约束'
@@ -217,6 +230,7 @@ export function modelReview(study, deep = false) {
   for (const k of ['supporting', 'opposing', 'next', 'caveats'])
     notes[k] = outline[k].slice(0, deep ? 6 : 3)
   return {
+    proof: proofBrief(study.proof),
     entryPlan: entryBrief(study),
     priceCeilingAssumptions: study.capLine,
     point: study.pin,

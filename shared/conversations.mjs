@@ -1,3 +1,4 @@
+import { conflict } from './proof.mjs'
 import { relativeMultiple } from './interpret.mjs'
 import { nextScenarios } from './accounting.mjs'
 import { norm, ticker } from './symbol.mjs'
@@ -112,18 +113,16 @@ export function requestText(question, content, history, quick) {
     obj.ruleBook = {
       nextScenario:
         !plan && /建仓|补仓|加仓|入场|推演|均线|时点/.test(question)
-          ? nextScenarios(
-              d.levels,
-              d.timing?.financeOK,
-              !!obj.verification?.filing?.check?.discrepancies?.length,
-            )?.description
+          ? nextScenarios(d.levels, d.timing?.financeOK, conflict(obj.verification))?.description
           : undefined,
-      conclusion: d.timing?.label,
+      conclusion: conflict(obj.verification) ? '公告冲突或日期未对齐，暂停判断' : d.timing?.label,
       finance: d.timing?.eligibility,
       priceChecks: d.timing?.checks,
-      note: plan
-        ? '定点追踪的 entryPlan 是本轮优先条件。即使基础行情形态满足，也不得越过滚动扣非、经营现金流、公告与申购风险或价格上限。注意历史等待比较未使用这些约束。'
-        : '只有此处的财务与价格规则是硬性条件。营收同比、单季趋势、过去同类形态和情景假设是研究线索，不是额外门槛。财务门槛均看最新累计报表。财务、价格、基金申购检查需同时成立。严格保留当前程序结论。',
+      note: conflict(obj.verification)
+        ? '先解释公告数字或日期差异，暂停依赖盈利数字的结论和入场信号。'
+        : plan
+          ? '定点追踪的 entryPlan 是本轮优先条件。即使基础行情形态满足，也不得越过滚动扣非、经营现金流、公告与申购风险或价格上限。注意历史等待比较未使用这些约束。'
+          : '只有此处的财务与价格规则是硬性条件。营收同比、单季趋势、过去同类形态和情景假设是研究线索，不是额外门槛。财务门槛均看最新累计报表。财务、价格、基金申购检查需同时成立。严格保留当前程序结论。',
     }
     d.timing = { ...d.timing, checks: undefined, eligibility: undefined }
     if (d.levels)

@@ -429,3 +429,20 @@ test('copied valuation ceilings use their own assumptions even on a new entry ca
   assert.equal(result.lens.defaults.hurdle, 0.12)
   assert.ok(result.capLine.includes(String(cap.limit)))
 })
+test('a known older-file conflict is sticky even if the next PDF fetch fails', () => {
+  const once = start()
+  const x = makeData(make([...values, 101]))
+  const stepProof = (pin, state) =>
+    checkPin(pin, x.d, { ...x.study, proof: { state, rows: [{}], matched: 0 } }, x.bars, stamp(70)).pin
+  const blocked = stepProof(once, 'disputed')
+  assert.equal(blocked.status, 'blocked')
+  assert.equal(blocked.awaitingProof, true)
+  const retry = stepProof(blocked, 'partial')
+  assert.equal(retry.status, 'blocked')
+  assert.equal(retry.hit, undefined)
+  assert.equal(retry.awaitingProof, true)
+  assert.match(retry.latest.issues[0], /尚未完成复核/)
+  const ok = stepProof(retry, 'verified')
+  assert.equal(ok.awaitingProof, false)
+  assert.equal(ok.hit, undefined)
+})

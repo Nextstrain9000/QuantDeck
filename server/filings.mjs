@@ -1,3 +1,5 @@
+import { components, reconcileTTM } from '../shared/proof.mjs'
+import { sameIssuer, tablePair } from './filing-table.mjs'
 import { agentHeaders, memo } from './network.mjs'
 
 const origin = 'https://www.cninfo.com.cn/'
@@ -45,46 +47,15 @@ const number = /-?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}/g
 function amounts(t) {
   return [...t.matchAll(number)].map((m) => Number(m[0].replaceAll(',', '')))
 }
-const scales = { 亿元: 100000000, 百万元: 1000000, 万元: 10000, 千元: 1000, 元: 1 }
-function tablePair(text, quarter) {
-  const clean = text
-    .replace(/[−－]/g, '-')
-    .split('|')
-    .map((x) => x.replace(/\s/g, ''))
-    .filter(Boolean)
-  const numeric = /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/
-  const tableUnit = clean.join('').match(/单位[：:](?:人民币)?(千元|万元|百万元|元)/)?.[1]
-  const result = {}
-  let label = ''
-  for (let i = 0; i < clean.length; i++) {
-    const value = clean[i]
-    if (!numeric.test(value)) {
-      label = (label + value).slice(-90)
-      continue
-    }
-    const row = label.match(
-      /归属于上市公司股东的(扣除非经常性损益的)?净利润(?:[（(](千元|万元|元)[）)])?$/,
-    )
-    label = ''
-    if (!row || !(row[2] || tableUnit)) continue
-    const pos = quarter === '09-30' ? i + 2 : i
-    if (!numeric.test(clean[pos]) || !/^[-+]?\d+(?:\.\d+)?%?$|不适用|^[-—]+$/.test(clean[pos + 1]))
-      continue
-    if (pos !== i && !/^[-+]?\d+(?:\.\d+)?%?$|不适用|^[-—]+$/.test(clean[i + 1])) continue
-    const k = row[1] ? 'adjusted' : 'profit'
-    result[k] = Number((Number(clean[pos].replaceAll(',', '')) * scales[row[2] || tableUnit]).toFixed(2))
-  }
-  return Number.isFinite(result.adjusted) && Number.isFinite(result.profit) ? result : null
-}
 export function reconcile(pages, code, report) {
   const texts = pages.map((s) => s.replace(/[\s|]/g, '').replace(/[−－]/g, '-'))
-  if (!texts.slice(0, 3).some((t) => new RegExp('(?:证券|股票)代码[：:]?' + code).test(t))) return null
+  if (!sameIssuer(pages, code, report?.period)) return null
   if (!Number.isFinite(report.profit) || !Number.isFinite(report.adjusted)) return null
-  const rows = pages.map((t) => tablePair(t, report.period.slice(5)))
+  const rows = pages.map((t, i) => tablePair(t, report.period, texts[i - 1], texts[i + 1]))
   const profitPage = rows.findIndex(Boolean)
   if (profitPage < 0) return null
   const source = rows[profitPage]
-  const match = { profitPage: profitPage + 1 }
+  const match = { profitPage: profitPage + 1, values: source }
   const mismatches = ['profit', 'adjusted'].filter((k) => Math.abs(source[k] - report[k]) >= 0.005)
   if (mismatches.length)
     return {
@@ -135,13 +106,23 @@ async function verifyFile(url, code, report, signal) {
   })
   try {
     const pages = []
-    for (let i = 1; i <= Math.min(pdf.numPages, 12); i++) {
+    for (let i = 1; i <= Math.min(pdf.numPages, 20); i++) {
       signal.throwIfAborted()
       const page = await pdf.getPage(i)
       const content = await page.getTextContent()
       pages.push(content.items.map((v) => v.str).join('|'))
       page.cleanup()
-      if (i >= 3 && reconcile(pages, code, report)?.totalPage) break
+      if (i >= 3 && (i === 3 || pages.at(-1).includes('扣除') || pages.at(-1).includes('合计'))) {
+        const checked = reconcile(pages, code, report)
+        if (
+          checked &&
+          (checked.totalPage ||
+            checked.discrepancies ||
+            i > checked.profitPage + 1 ||
+            report.period.endsWith('12-31'))
+        )
+          return checked
+      }
     }
     return reconcile(pages, code, report)
   } finally {
@@ -154,7 +135,9 @@ export async function filing(symbol, report) {
   const key = ['filing', symbol, report.period, report.notice, report.profit, report.adjusted].join(':')
   return memo(key, 6 * 3600000, async () => {
     const signal = AbortSignal.timeout(6500)
-    const list = await post('new/information/topSearch/query', { keyWord: code, maxNum: 10 }, signal)
+    const list = await memo('issuer:' + symbol, 6 * 3600000, () =>
+      post('new/information/topSearch/query', { keyWord: code, maxNum: 10 }, signal),
+    )
     const org = list.find((item) => item.code === code)?.orgId
     if (!org) return null
     const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
@@ -177,4 +160,22 @@ export async function filing(symbol, report) {
     const check = await verifyFile(doc.url, code, report, signal).catch(() => null)
     return { ...doc, check }
   })
+}
+
+export async function checkFilings(d, read = filing) {
+  const parts = components(d.reports)
+  const documents = await Promise.all(
+    parts.map(async ({ record }) => {
+      if (!record) return null
+      try {
+        return await read(d.symbol, record)
+      } catch {
+        return null
+      }
+    }),
+  )
+  return {
+    filing: documents[0] || null,
+    proof: reconcileTTM(parts, documents, d.bridge?.ttm, d.timing.date),
+  }
 }

@@ -1,3 +1,4 @@
+import { conflict, proofLabel } from './proof.mjs'
 // Alerts refer to new, verifiable evidence. A missing series never changes the prior conclusion.
 const valid = Number.isFinite
 const percent = (v) => (v * 100).toFixed(1) + '%'
@@ -6,7 +7,15 @@ export function evidencePoint(d, study) {
   const lens = study?.lens,
     style = study?.style,
     s = study?.strategy
-  if (lens && !lens.error && lens.date === d.timing.date) {
+  if (study?.proof)
+    snapshot.proof = {
+      date: snapshot.date,
+      period: d.reports?.[0]?.period,
+      state: study.proof.state,
+      label: proofLabel(study.proof),
+      blocked: conflict(study),
+    }
+  if (!conflict(study) && lens && !lens.error && lens.date === d.timing.date) {
     snapshot.value = {
       date: lens.date,
       period: lens.period,
@@ -46,10 +55,23 @@ export function evidencePoint(d, study) {
 }
 export function evidenceChanges(previous, point) {
   const changes = []
+  if (previous?.date && point.date < previous.date) return { changes, saved: previous }
   const saved = { ...previous, date: point.date }
+  const oldProof = previous?.proof,
+    newProof = point.proof
+  if (
+    newProof &&
+    (!oldProof || (newProof.period >= oldProof.period && newProof.date >= oldProof.date)) &&
+    !(oldProof?.blocked && newProof.state === 'partial')
+  ) {
+    saved.proof = newProof
+    if (newProof.blocked && (!oldProof?.blocked || newProof.state !== oldProof.state))
+      changes.push(newProof.label)
+    if (!newProof.blocked && oldProof?.blocked) changes.push('公告重新核对一致，请重新评估')
+  }
   const a = previous?.value,
     b = point.value
-  if (b && (!a || (b.date >= a.date && b.period >= a.period))) {
+  if (!saved.proof?.blocked && b && (!a || (b.date >= a.date && b.period >= a.period))) {
     saved.value = b
     if (a && a.metric === b.metric) {
       for (const [key, name] of [
@@ -99,7 +121,8 @@ export function watchText(snapshot) {
     v = snapshot?.value,
     t = snapshot?.style,
     r = snapshot?.lab
-  if (v) {
+  if (snapshot?.proof) details.push(snapshot.proof.date + ' · ' + snapshot.proof.label + '。')
+  if (v && !snapshot?.proof?.blocked) {
     const note = v.turnaround
       ? '先看经常性盈利能否恢复'
       : valid(v.percentile)

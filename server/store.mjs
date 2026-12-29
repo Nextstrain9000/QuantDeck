@@ -225,7 +225,9 @@ export async function change(body) {
         name: d.name,
         enabled: true,
         checked: Date.now(),
-        snapshot: nextState(d),
+        snapshot: evidence?.proof?.blocked
+          ? { ...nextState(d), label: '先复核公告', reason: evidence.proof.label }
+          : nextState(d),
         evidence,
         review: createReview(d, benchmarkFor(s, d.fund)),
       })
@@ -380,7 +382,7 @@ export async function checkSmart(force = false) {
             book.warning = '复盘数据暂时不可用，稍后重试'
           }
         }
-        const diff = changes(rule.snapshot, current)
+        let diff = changes(rule.snapshot, current)
         const past = rule.evidence
         const extra =
           current.state !== 'paused' &&
@@ -396,6 +398,14 @@ export async function checkSmart(force = false) {
           rule.evidence = change.saved
           diff.push(...change.changes)
         }
+        const proofRisk = rule.evidence?.proof?.blocked
+        if (proofRisk) {
+          diff = diff.filter((x) => x !== current.label || !['entry', 'add'].includes(current.state))
+          if (['entry', 'add'].includes(current.state)) {
+            current.label = '先复核公告'
+            current.reason = rule.evidence.proof.label
+          }
+        }
         if (diff.length) {
           if (rule.review) {
             rule.review.changes = [
@@ -403,7 +413,9 @@ export async function checkSmart(force = false) {
               ...rule.review.changes,
             ].slice(0, 20)
           }
-          const t = d.timing
+          const t = proofRisk
+            ? { ...d.timing, label: '先复核公告', state: 'paused', reasons: [rule.evidence.proof.label] }
+            : d.timing
           const info = [
             t.date,
             t.label,

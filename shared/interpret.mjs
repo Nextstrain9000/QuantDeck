@@ -1,3 +1,4 @@
+import { conflict, proofLines } from './proof.mjs'
 import { entryLines, pinLines, wantsTiming } from './decision-context.mjs'
 import { decisionSections } from './decision-text.mjs'
 import { nextScenarios } from './accounting.mjs'
@@ -62,7 +63,7 @@ function historyText(review, question) {
 }
 export function describeStudy(question, d, study, tracking) {
   const { supporting, opposing, next, caveats } = study.outline
-  const t = d.timing,
+  const t = conflict(study) ? { ...d.timing, label: '暂停判断，先核对公告' } : d.timing,
     f = d.reports[0],
     p = study.positions
   const blocks = []
@@ -100,8 +101,17 @@ export function describeStudy(question, d, study, tracking) {
         : '',
     ])
   }
-  if (study.filing?.check?.discrepancies?.length)
-    section('先核对公告', ['公告的利润数字与财报接口存在差异，先核实原文，暂不按这一项判断。'])
+  if (conflict(study))
+    section('先核对公告', [
+      study.proof?.state === 'later'
+        ? '公告晚于当前行情观察日，请等待下一份收盘行情。'
+        : '公告的利润数字与财报接口存在差异，先核实原文，暂不按这一项判断。',
+    ])
+  if (
+    study.proof &&
+    (conflict(study) || /公告|原文|核对|核验|扣非|滚动|近四季|财报|利润|TTM/i.test(question))
+  )
+    section('公告复算', proofLines(study.proof))
   if (t.state === 'paused') section('暂停判断', t.reasons)
   const history = /回测|历史|复盘|相似|类似走势|形态|后来/.test(question)
   const timing = wantsTiming(question)
@@ -118,7 +128,7 @@ export function describeStudy(question, d, study, tracking) {
       continue
     section(title, lines)
   }
-  if (timing && t.ma20) {
+  if (timing && t.ma20 && !conflict(study)) {
     const l = d.levels
     section('当前条件 · ' + t.label, [
       (d.fund ? '收益指数 ' : '复权收盘 ') +
@@ -139,8 +149,7 @@ export function describeStudy(question, d, study, tracking) {
           ' 才能站上滚动 20 日线。若不高于 ' +
           l.risk.value +
           '，从滚动高点回撤将达到 15%。',
-        nextScenarios(l, t.financeOK, !!study.filing?.check?.discrepancies?.length)?.description ||
-          '可在情景推演中复核。',
+        nextScenarios(l, t.financeOK, conflict(study))?.description || '可在情景推演中复核。',
       ])
   }
   if (d.fund) {
@@ -176,7 +185,7 @@ export function describeStudy(question, d, study, tracking) {
         '披露滞后，名单未覆盖其余资产。',
       ])
   }
-  if (f && !f.stale && !study.filing?.check?.discrepancies?.length) {
+  if (f && !f.stale && !conflict(study)) {
     if (/现金|回款|增长|ROE|估值|基本面|盈利|利润|财报/i.test(question)) {
       const v = d.valuation
       section('财报怎么读', [

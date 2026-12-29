@@ -1501,3 +1501,38 @@ dialog.readingSheet {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.sourceProof[open] > small {
+  display: block;
+  margin: 7px 0;
+}
+.sourcePart {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sourcePart > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.sourcePart > div span {
+  overflow-wrap: anywhere;
+}
+.sourcePart a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.sourcePart.sourceTotal {
+  background: var(--hover);
+  padding: 10px;
+  border-radius: 8px;
+  border: 0;
+}

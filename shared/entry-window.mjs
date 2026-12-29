@@ -1,3 +1,4 @@
+import { conflict, proofLabel } from './proof.mjs'
 import { abovePrice, priceConditions, purchaseClass } from './insight.mjs'
 import { validSeries } from './events.mjs'
 import { marketDay } from './review.mjs'
@@ -160,7 +161,9 @@ function financialProblems(d, t, study, problems, notes) {
     else if (year.operating <= 0) problems.push('近四季经营现金流尚未转正')
     if (year?.free < 0) notes.push('近四季自由现金流为负，核对扩张投入与回款')
   } else notes.push('单独核查资产质量、拨备和资本充足性')
-  if (study?.filing?.check?.discrepancies?.length) problems.unshift('公告与财报接口存在差异，暂停判断')
+  if (conflict(study))
+    problems.unshift(study?.proof ? proofLabel(study.proof) : '公告与财报接口存在差异，暂停判断')
+  else if (study?.proof?.state === 'partial') notes.push(proofLabel(study.proof))
   else if (!study?.filing?.check) notes.push('未完成公告数字交叉核验')
   if (study?.lens?.percentile >= 0.75) notes.push('当前倍数处于自身历史高四分位，检查业绩能否兑现')
 }

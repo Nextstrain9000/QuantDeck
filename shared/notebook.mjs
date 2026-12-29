@@ -1,3 +1,4 @@
+import { conflict, proofLines } from './proof.mjs'
 import { entryLines, pinLines } from './decision-context.mjs'
 import { decisionSections } from './decision-text.mjs'
 import { nextScenarios } from './accounting.mjs'
@@ -15,7 +16,7 @@ export function noteText(d, study, answer = '') {
     'QuantDeck · 研究记录',
     d.name + '  ' + d.symbol,
     '观察日 ' + t.date + ' · ' + d.source,
-    '规则状态 · ' + t.label,
+    '规则状态 · ' + (conflict(study) ? '暂停判断，先核对公告' : t.label),
     ...(o.headline === t.label ? [] : [o.headline]),
     ...t.reasons,
   ]
@@ -30,7 +31,7 @@ export function noteText(d, study, answer = '') {
         '  60 日回撤 ' +
         pct(t.dd),
     )
-  const scenario = nextScenarios(d.levels, t.financeOK, !!study.filing?.check?.discrepancies?.length)
+  const scenario = nextScenarios(d.levels, t.financeOK, conflict(study))
   if (scenario) lines.push('下次观察 · ' + scenario.description)
   if (t.eligibility) lines.push('基本条件 · ' + t.eligibility)
   for (const check of t.checks)
@@ -70,7 +71,7 @@ export function noteText(d, study, answer = '') {
             ' 中位数 ' +
             (d.peer.count >= 4 ? num(d.peer.median) : '可比样本不足'),
         )
-      if (v?.hurdle != null && !study.filing?.check?.discrepancies?.length)
+      if (v?.hurdle != null && !conflict(study))
         lines.push(v.basis + '变动门槛 ' + pct(v.hurdle) + '，仅用于同业倍数回归情景。')
     }
     lines.push(
@@ -135,6 +136,11 @@ export function noteText(d, study, answer = '') {
           num(c.feed) +
           ' 元',
       )
+  }
+  if (study.proof) {
+    lines.push('', '【近四季利润复算】', ...proofLines(study.proof))
+    for (const r of study.proof.rows)
+      if (r.url) lines.push(r.period + ' ' + r.url + (r.page ? '#page=' + r.page : ''))
   }
   const r = study.review
   if (r) {

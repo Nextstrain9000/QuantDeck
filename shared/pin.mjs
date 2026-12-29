@@ -1,3 +1,4 @@
+import { conflict, proofLabel } from './proof.mjs'
 import { observationCap, capExplanation } from './expectations.mjs'
 import { entryDecision, supported } from './entry-window.mjs'
 import { marketDay } from './review.mjs'
@@ -64,6 +65,7 @@ export function createPin(d, study, options, id, at = Date.now()) {
     interrupted: false,
     results: [],
     changes: [],
+    awaitingProof: conflict(study),
     criteria: d.checkpoints?.slice(0, 3) || [],
     baseline: {
       period: x.report,
@@ -78,11 +80,13 @@ export function createPin(d, study, options, id, at = Date.now()) {
       operating: d.bridge?.ttm?.operating,
       pe: d.pe,
       pb: d.pb,
-      diligence: study.filing?.check?.discrepancies?.length
-        ? '有差异'
-        : study.filing?.check
-          ? '已核对'
-          : '未交叉核对',
+      diligence: study.proof
+        ? proofLabel(study.proof)
+        : study.filing?.check?.discrepancies?.length
+          ? '有差异'
+          : study.filing?.check
+            ? '已核对'
+            : '未交叉核对',
     },
   }
   record(
@@ -173,6 +177,15 @@ export function checkPin(pin, d, study, bars, at = Date.now()) {
   ) {
     update.error = '数据未齐、过期或倒退，暂停判断并保留原记录'
     return { pin: update, alerts }
+  }
+  // A transient failure to read a PDF must not erase a known discrepancy.
+  if (conflict(study)) update.awaitingProof = true
+  else if (study.proof?.state === 'verified') update.awaitingProof = false
+  else if (pin.awaitingProof) {
+    current.state = 'blocked'
+    current.label = '先复核风险'
+    current.next = '之前的公告问题尚未完成复核，暂停判断'
+    current.issues = [current.next, ...current.issues]
   }
   const history = bars.filter((b) => b.date >= pin.origin.date && b.date <= date)
   if (

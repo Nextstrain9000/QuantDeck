@@ -2,6 +2,7 @@ import type { Proposal } from './decisionData'
 import { ManagerStudy, ValuationStudy, StrategyNote } from './DecisionDetail'
 import { EntryPlan } from './EntryPlan'
 import { PositionStudy } from './Positions'
+import { conflict, proofLabel } from '../shared/proof.mjs'
 import { noteText } from '../shared/notebook.mjs'
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -144,7 +145,7 @@ function Accounting({ d, study }: { d: Dossier; study: Study }) {
       </small>
       {b.nextReport &&
         b.nextReport.adjustedQuarterForPositiveTTM != null &&
-        !check?.discrepancies?.length &&
+        !conflict(study) &&
         !f.stale && (
           <div className="breakeven">
             <strong>下一份报表 · {b.nextReport.period}</strong>
@@ -220,6 +221,7 @@ function Accounting({ d, study }: { d: Dossier; study: Study }) {
           </small>
         </details>
       )}
+      {study.proof && <ProfitCheck proof={study.proof} />}
       {doc ? (
         <div className="docCard">
           <a href={doc.url + '#page=' + (check?.profitPage || 1)} target="_blank" rel="noreferrer">
@@ -687,9 +689,7 @@ export function Evidence({
         ) : (
           <p>{d.fund?.cash ? '货币基金不套用股票趋势条件。' : '历史样本或对齐数据不足，暂无法验证。'}</p>
         ))}
-      {tab === '情景推演' && (
-        <Scenario d={d} state={scenarios} disputed={!!study.filing?.check?.discrepancies?.length} />
-      )}
+      {tab === '情景推演' && <Scenario d={d} state={scenarios} disputed={conflict(study)} />}
       {tab === '原始资料' && (
         <>
           <p>
@@ -761,6 +761,69 @@ export function Evidence({
           </div>
         </dialog>
       )}
+    </details>
+  )
+}
+
+function ProfitCheck({ proof }: { proof: NonNullable<Study['proof']> }) {
+  return (
+    <details
+      className="periodList sourceProof"
+      open={proof.state === 'disputed' || proof.state === 'later'}
+    >
+      <summary>
+        <span>{proofLabel(proof)}</span>
+        <ChevronDown size={14} />
+      </summary>
+      <small>
+        {proof.rows.length === 1 ? '本年全年即近四季。' : '本期累计＋上年全年−上年同期。'}
+        仅核验归母与扣非净利润，金额单位为元。
+      </small>
+      {proof.rows.map((r) => (
+        <div className="sourcePart" key={r.period}>
+          <div>
+            <strong>
+              {r.sign > 0 ? '＋' : '−'} {r.label} · {r.period}
+            </strong>
+            {r.url && (
+              <a href={r.url + (r.page ? '#page=' + r.page : '')} target="_blank" rel="noreferrer">
+                {r.page ? '第 ' + r.page + ' 页' : '公告原文'} <ArrowUpRight size={12} />
+              </a>
+            )}
+          </div>
+          {r.profit != null && (
+            <div>
+              <span>归母 {fmt(r.profit)}</span>
+              <span>扣非 {fmt(r.adjusted)}</span>
+            </div>
+          )}
+          <small>
+            {r.date ? r.date + ' 披露 · ' : ''}
+            {r.state === 'verified'
+              ? '两项一致'
+              : r.state === 'disputed'
+                ? '数字有差异'
+                : r.state === 'later'
+                  ? '晚于行情观察日'
+                  : '未核对，缺项不计作零'}
+          </small>
+          {r.differences.map((v) => (
+            <small className="up" key={v.field}>
+              接口{v.field === 'profit' ? '归母' : '扣非'} {fmt(v.feed)}，请检查修订口径。
+            </small>
+          ))}
+        </div>
+      ))}
+      {proof.totals && (
+        <div className="sourcePart sourceTotal">
+          <strong>按公告复算</strong>
+          <div>
+            <span>归母 {fmt(proof.totals.profit)}</span>
+            <span>扣非 {fmt(proof.totals.adjusted)}</span>
+          </div>
+        </div>
+      )}
+      <small>按原公告口径计算。历史数据若有追溯调整，请确认是否仍可比。</small>
     </details>
   )
 }

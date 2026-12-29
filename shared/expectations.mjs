@@ -1,3 +1,4 @@
+import { conflict } from './proof.mjs'
 import { quantile, round } from './lab/stats.mjs'
 const annual = (start, stop, years) => (start > 0 && stop > 0 ? (stop / start) ** (1 / years) - 1 : null)
 const valid = (n) => Number.isFinite(n) && n > 0
@@ -27,11 +28,12 @@ function referenceGrowth(records) {
   }
   return points
 }
-export function valuationStudy(d, history, archive, filing) {
+export function valuationStudy(d, history, archive, filing, proof = null) {
   const f = d.reports?.[0],
     last = history?.at(-1)
   if (!f || f.stale || !last) return { error: '需要近期财报和历史估值才能推算。' }
-  if (filing?.check?.discrepancies?.length) return { error: '公告与行情财报数据不一致，暂停估值推算。' }
+  if (proof?.state === 'later') return { error: '公告披露晚于行情观察日，暂停估值推算。' }
+  if (conflict({ filing, proof })) return { error: '公告与行情财报数据不一致，暂停估值推算。' }
   if (
     last.date > d.timing.date ||
     Date.parse(d.timing.date) - Date.parse(last.date) > 5 * 86400000 ||
