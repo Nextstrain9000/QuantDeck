@@ -145,6 +145,36 @@ export function describeLab(lab) {
       fmt(lab.all.cumulativePct.equal) +
       '%。',
   ]
+  if (lab.forward && lab.focus === 'forward') {
+    const f = lab.forward,
+      latest = f.latest
+    const lines = f.aggregate.map(
+      (x) =>
+        x.days +
+        ' 日' +
+        (x.days === 20 ? '（主窗口）' : '') +
+        ' · ' +
+        (x.n
+          ? x.n +
+            ' 批到期，平均相对等权 ' +
+            fmt(x.meanExcessPoints) +
+            ' 个百分点，胜出 ' +
+            x.wins +
+            ' 批。'
+          : '暂无到期批次。'),
+    )
+    blocks.unshift(
+      [
+        '**前瞻检验 · ' + f.count + ' 批登记**',
+        latest
+          ? latest.date + ' 登记的一批' + latest.review + '。' + latest.assessment + '。'
+          : '没有登记名单，无法据历史结果推测前瞻表现。',
+        ...lines,
+        ...(f.unverified ? [f.unverified + ' 批校验异常，未纳入汇总。'] : []),
+        '以下历史重建独立展示，前瞻结果不会自动放行策略。',
+      ].join('\n'),
+    )
+  }
   if (lab.waiting && lab.focus === 'waiting') {
     const t = lab.waiting.primary
     blocks.unshift(
@@ -200,4 +230,47 @@ export function describeLab(lab) {
           : '这一期尚无完整结果。'),
     )
   return blocks.join('\n\n') + '\n\n' + lab.limits
+}
+
+export function forwardBrief(report) {
+  if (!report) return null
+  const last = report.records[0]
+  return {
+    id: 'QD-FWD-01',
+    design:
+      '用户主动登记，每月最多一批。登记后下一交易日收盘起算，20 日为主，5、60 日为辅助。名单和当时有报价的成分等权均计买入 15 基点，期末按收盘估值。相对等权用百分点。各批可能重叠，未到期没有收益。',
+    count: report.records.length,
+    unverified: report.broken.length,
+    aggregate: report.aggregate.map((a) => ({
+      days: a.h,
+      n: a.count,
+      wins: a.wins,
+      meanExcessPoints: pct(a.mean, 3),
+    })),
+    latest: last
+      ? {
+          date: last.lock.value.day,
+          assessment: last.lock.value.verdict,
+          review: firstStatus(last),
+          settled: last.marks.map(({ value: r }) => ({
+            days: r.h,
+            start: r.start,
+            end: r.stop,
+            netPct: pct(r.gain),
+            equalPct: pct(r.equal),
+            etfPct: pct(r.tracker),
+            totalReturnIndexPct: pct(r.index),
+          })),
+        }
+      : null,
+  }
+}
+function firstStatus(batch) {
+  return batch.progress?.error
+    ? '数据待核对'
+    : batch.marks.length === 3
+      ? '全部到期'
+      : batch.progress
+        ? '仍在观察'
+        : '等待起算'
 }

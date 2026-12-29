@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   Clock3,
+  CalendarCheck,
   Activity,
   ArrowRight,
   BookOpen,
@@ -19,7 +20,8 @@ import {
 import { Button, useApp } from './ui'
 import { api, fmt, color, err } from './data'
 import { alternatives } from '../shared/lab/protocol.mjs'
-import { labBrief } from '../shared/lab/brief.mjs'
+import { ForwardTest, type ForwardReport } from './ForwardTest'
+import { forwardBrief, labBrief } from '../shared/lab/brief.mjs'
 import {
   spans,
   pc,
@@ -445,6 +447,7 @@ const tabs = [
   { name: '逐月复盘', icon: FileClock },
   { name: '收益归因', icon: Activity },
   { name: '入场对照', icon: Clock3 },
+  { name: '前瞻检验', icon: CalendarCheck },
   { name: '核验方法', icon: BookOpen },
 ]
 export function Strategy() {
@@ -455,6 +458,7 @@ export function Strategy() {
   const [section, choose] = useState<Span>('check'),
     [tab, select] = useState(0),
     [date, setDate] = useState('')
+  const [forward, setForward] = useState<ForwardReport>()
   const [version, setVersion] = useState(''),
     [retry, bump] = useState(0)
   const [error, fail] = useState(''),
@@ -578,15 +582,22 @@ export function Strategy() {
             </Button>
             <Button
               className="primary"
+              disabled={tab === 4 && !forward}
               onClick={() =>
                 ask(
-                  tab === 3
-                    ? '等均线确认是否比直接观察更好？用入场对照中的同终点回报、未触发和不确定性解释。'
-                    : tab === 1
-                      ? '复盘所选月份，解释当时的选择、事后反例和需要复核的风险。'
-                      : '质量动量是否值得继续跟踪？拆开选股、配置和成本影响，用留后检验与反例回答。',
+                  tab === 4
+                    ? '前瞻检验已有多少批到期？以登记后 20 日为主，说明与历史重建的区别，不能把尚未到期的结果外推。'
+                    : tab === 3
+                      ? '等均线确认是否比直接观察更好？用入场对照中的同终点回报、未触发和不确定性解释。'
+                      : tab === 1
+                        ? '复盘所选月份，解释当时的选择、事后反例和需要复核的风险。'
+                        : '质量动量是否值得继续跟踪？拆开选股、配置和成本影响，用留后检验与反例回答。',
                   JSON.stringify({
-                    lab: { ...labBrief(info, current), focus: tab === 3 ? 'waiting' : undefined },
+                    lab: {
+                      ...labBrief(info, current),
+                      focus: tab === 3 ? 'waiting' : tab === 4 ? 'forward' : undefined,
+                      forward: tab === 4 ? forwardBrief(forward) : undefined,
+                    },
                   }),
                 )
               }
@@ -676,7 +687,17 @@ export function Strategy() {
           ) : (
             <p>本次归档不含入场对照，更新研究后可查看。</p>
           ))}
-        {tab === 4 && <Method info={info} change={setVersion} />}
+        {tab === 4 && (
+          <ForwardTest
+            info={info}
+            current={current}
+            busy={!!job?.busy}
+            finished={job?.finished}
+            report={forward}
+            onReport={setForward}
+          />
+        )}
+        {tab === 5 && <Method info={info} change={setVersion} />}
       </section>
     </div>
   )

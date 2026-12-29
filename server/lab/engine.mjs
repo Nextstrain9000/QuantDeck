@@ -9,6 +9,7 @@ import { atomic, labDir, fingerprint, readObject, validDigest } from './archive.
 import { replay, reduced } from '../../shared/lab/replay.mjs'
 import { protocol } from '../../shared/lab/protocol.mjs'
 import { frictionLimit, caseFiles } from '../../shared/lab/dossier.mjs'
+import { settleForward } from './forward.mjs'
 import { researchLedger } from './universe.mjs'
 
 export function auditFile({ manifest, slices }, report) {
@@ -136,6 +137,16 @@ export async function evaluate({
   }
   options.signal?.throwIfAborted()
   const result = save ? savePacket(dir, packet, input.manifest) : packet
+  // A replay or a historical download must never settle live observations.
+  if (save && !options.frozen && !options.date) {
+    try {
+      const issues = settleForward(dir, input.panel, result.summary.run)
+      if (issues.length)
+        onProgress('部分前瞻批次需要复核', issues.length, issues.length, issues.join('、'))
+    } catch {
+      onProgress('前瞻目录暂不可用，已保留研究结果', 1, 1, '')
+    }
+  }
   if (reference) writeFileSync(reference, gzipSync(JSON.stringify(result), { level: 9 }))
   return result.summary
 }

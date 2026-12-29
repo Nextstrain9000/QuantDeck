@@ -3,6 +3,7 @@ import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
 import { norm } from '../../shared/symbol.mjs'
 import { labInfo, loadPacket, securityView } from './views.mjs'
+import { forwardReport, lockForward } from './forward.mjs'
 import { labDir } from './archive.mjs'
 import { validDate } from './market.mjs'
 let task = null,
@@ -36,6 +37,17 @@ export function mountLab(app) {
   app.get('/api/lab/brief', (req, res) => {
     const info = labInfo(requestRun(req))
     res.json(labBrief(info, loadPacket(info.run).cases[info.asOf]))
+  })
+  app.get('/api/lab/forward', (_, res) => res.json(forwardReport(labDir(), loadPacket())))
+  app.post('/api/lab/forward', (req, res) => {
+    const { run } = z
+      .object({ run: z.string().regex(/^[a-f0-9]{64}$/) })
+      .strict()
+      .parse(req.body)
+    if (task) return res.status(409).json({ error: '研究更新中，请完成后再登记' })
+    const latest = loadPacket()
+    lockForward(labDir(), latest, run)
+    res.json(forwardReport(labDir(), latest))
   })
   app.get('/api/lab/status', (_, res) => res.json(status))
   app.get('/api/lab', (req, res) => res.json(labInfo(requestRun(req))))
