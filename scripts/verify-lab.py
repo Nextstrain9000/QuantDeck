@@ -15,6 +15,8 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import rankdata
 
+if not __debug__:
+    raise SystemExit("Turn off Python optimization so that verification assertions run.")
 root = Path(__file__).resolve().parent.parent
 cli = argparse.ArgumentParser()
 cli.add_argument("archive", type=Path)
@@ -86,6 +88,7 @@ universe = set(audit["manifest"]["observed"]["symbols"])
 assert len(universe) == 300
 assert audit["manifest"]["observed"]["date"] >= ledger["verified"]
 signals = {}
+style_group = {}
 for t in months[::-1]:
     now = dates[t]
     codes = set(universe)
@@ -100,11 +103,6 @@ for t in months[::-1]:
     equal = {s for s in codes if trade[index[s], t]}
     for s in sorted(equal):
         k = index[s]
-        x = vals.get(s)
-        if not x or not trade[k, t-1] or abs(x["close"]-close[k, t-1]) > .00501:
-            continue
-        if min(x["pe"] or 0, x["pb"] or 0) <= 0:
-            continue
         if trade[k, t-251:t+1].sum() < 230:
             continue
         if any(day_seen[k, j] < j - 5 for j in [t-252, t-21]):
@@ -121,6 +119,12 @@ for t in months[::-1]:
         ys -= np.nanmean(ys, axis=1)[:, None]
         rho = np.nansum(xs * ys, axis=1) / np.sqrt(np.nansum(xs**2, axis=1)*np.nansum(ys**2, axis=1))
         group = groups[np.nanargmax(rho)]
+        style_group[t, k] = group
+        x = vals.get(s)
+        if not x or not trade[k, t-1] or abs(x["close"]-close[k, t-1]) > .00501:
+            continue
+        if min(x["pe"] or 0, x["pb"] or 0) <= 0:
+            continue
         if group != "金融地产" and (x["pcf"] or 0) <= 0:
             continue
         eligible[s] = (group, x["pb"]/x["pe"],
@@ -246,17 +250,20 @@ if "waiting" in audit:
     ready = trade & (returns < limits)
     count = 0
     difference = []
+    verified_matched = 0
+    selection = []
     for t, u, actual in zip(months, months[1:-1], audit["waiting"]["periods"], strict=False):
         start, end = t+1, u+1
         group = [index[s] for s in signals[t][1] if phase[index[s], t]]
         assert actual["date"] == dates[t] and len(group) == actual["n"]
         count += len(group)
-        out = []
+        out, delays, by_start = [], [], []
         for k in group:
             r = phase[k, t:t+11]
             starts = [start, start+5] + [start+int(np.argmax(r == j)) if (r == j).any() else 0 for j in (2, 3)]
+            delays.append(starts[2:])
             gains = []
-            for j in starts:
+            for j in range(start, start+11):
                 if not j or not ready[k, j]:
                     gains.append(0)
                     continue
@@ -271,12 +278,49 @@ if "waiting" in audit:
                     if len(sale):
                         ratio *= 1-.0025
                 gains.append(ratio/1.0015-1)
-            out.append(gains + [int(bool(starts[2])), int(bool(starts[3]))])
+            by_start.append(gains)
+            out.append([gains[j-start] if j else 0 for j in starts] +
+                       [int(bool(starts[2])), int(bool(starts[3]))])
         m = np.array(out)
         target = [actual["now"], actual["fixed"], actual["entry"]["mean"], actual["add"]["mean"]]
         assert np.allclose(m[:, :4].mean(axis=0), target, atol=1e-10, rtol=0), (dates[t], target, m.mean(axis=0))
         assert m[:, 4:].sum(axis=0).tolist() == [actual["entry"]["triggered"], actual["add"]["triggered"]]
+        if actual["entry"].get("matched"):
+            table = np.array(by_start)
+            base = m[:, 0].mean()
+            tags = np.array([style_group.get((t, k), "") for k in group])
+            for column, name in enumerate(["entry", "add"]):
+                effects, filled, fallback = np.zeros(4), 0, 0
+                for i, k in enumerate(group):
+                    entry = delays[i][column]
+                    if not entry or not ready[k, entry]:
+                        effects[0] -= base
+                        continue
+                    filled += 1
+                    other = ready[group, entry].copy()
+                    other[i] = False
+                    style = other & (tags == tags[i])
+                    rates = table[:, entry - start]
+                    all_mean = rates[other].mean()
+                    if not tags[i] or style.sum() < 8:
+                        fallback += 1
+                        style = other
+                    style_mean = rates[style].mean()
+                    effects[1:] += (all_mean - base, style_mean - all_mean, rates[i] - style_mean)
+                effects /= len(group)
+                value = actual[name]["matched"]
+                expected = [value["effects"][key] for key in ("cash", "date", "style", "selection")]
+                assert (filled, fallback) == (value["filled"], value["fallback"]), dates[t]
+                assert np.allclose(effects, expected, atol=1e-10, rtol=0), (dates[t], effects, expected)
+                assert abs(effects.sum() - actual[name]["difference"]) < 1e-10
+                if dates[start] >= "2024-01-01" and name == "entry":
+                    selection.append(effects[-1])
+                verified_matched += 1
         if dates[start] >= "2024-01-01":
             difference.append(np.mean(m[:, 2]-m[:, 0]))
     assert len(audit["waiting"]["periods"]) == len(months)-2
+    if audit["manifest"].get("engine", {}).get("revision", 0) >= 4:
+        assert verified_matched == 2 * len(audit["waiting"]["periods"])
+        assert abs(np.mean(selection) - audit["waiting"]["entry"]["check"]["matched"]["effects"]["selection"]) < 1e-10
+        print(f"Verified {verified_matched} same-close decompositions. Test selection {np.mean(selection):.6%}.")
     print(f"Verified {count} waiting comparisons with four entry branches. Test gap {np.mean(difference):.6%}.")

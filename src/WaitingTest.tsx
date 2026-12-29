@@ -6,7 +6,64 @@ import { fmt, csv } from './data'
 import { pc, gain, points, spans, type Span } from './labData'
 import type { EvidenceRule } from './decisionData'
 
+type Matched = {
+  effects: Record<'cash' | 'date' | 'style' | 'selection', number>
+  filled: number
+  fallback: number
+  perFill: number | null
+}
+type MatchedStats = Matched & { statement: string; ci: number[] | null }
+function Controls({ data }: { data: MatchedStats }) {
+  const mapping = [
+    ['cash', '未入场'],
+    ['date', '入场日期'],
+    ['style', '风格分布'],
+    ['selection', '同风格选股'],
+  ] as const
+  return (
+    <section className="waitMatch">
+      <h3>同一天入场，信号选中的股票更强吗？</h3>
+      <p>
+        {data.statement}。
+        {data.ci &&
+          '同风格选股对整批回报的贡献为 ' +
+            points(data.effects.selection, 3) +
+            '，95% 区间为 ' +
+            fmt(100 * data.ci[0], 3) +
+            ' 至 ' +
+            points(data.ci[1], 3) +
+            '。'}
+      </p>
+      <div className="labMetrics">
+        {mapping.map(([key, name]) => (
+          <div key={key}>
+            <small>{name}</small>
+            <b>{points(data.effects[key], 3)}</b>
+          </div>
+        ))}
+      </div>
+      <p>
+        四项合计为等待减直接的平均差。
+        {data.filled > 0 &&
+          '仅看可计入的 ' +
+            data.filled.toLocaleString() +
+            ' 次触发，每次相对同日对照平均 ' +
+            points(data.perFill, 3) +
+            '。此数只按触发次数平均，不与上面四项相加。'}
+      </p>
+      <details>
+        <summary>同日对照如何选？</summary>
+        <p>
+          对每次实际计入的股票，使用同一批里当天可计入的其他股票，从相同收盘观察至相同终点。用原信号日前
+          120 个交易日的联动分组，排除自己后同组不足 8 只或未归类时，改用全部可比股票。本段共回退{' '}
+          {data.fallback} 次。分解为事后解释，不能据此推断因果。
+        </p>
+      </details>
+    </section>
+  )
+}
 type Readout = {
+  matched?: MatchedStats
   months: number
   from: string
   to: string
@@ -40,6 +97,7 @@ type Month = {
   EvidenceRule,
   {
     mean: number
+    matched?: Matched
     difference: number
     triggered: number
     missed: number
@@ -74,6 +132,12 @@ export function WaitingTest({ data }: { data: WaitingReport }) {
         '未成交',
         '错过上涨',
         '避开下跌',
+        '可计入数',
+        '同组不足或未归类数',
+        '未入场贡献百分点',
+        '入场日期贡献百分点',
+        '风格分布贡献百分点',
+        '同风格选股贡献百分点',
       ],
       ...rows.map((m) => [
         m.date,
@@ -88,6 +152,11 @@ export function WaitingTest({ data }: { data: WaitingReport }) {
         m[mode].blocked,
         m[mode].missed,
         m[mode].avoided,
+        m[mode].matched?.filled,
+        m[mode].matched?.fallback,
+        ...(['cash', 'date', 'style', 'selection'] as const).map((k) =>
+          m[mode].matched ? 100 * m[mode].matched.effects[k] : null,
+        ),
       ]),
     ])
   return (
@@ -132,8 +201,8 @@ export function WaitingTest({ data }: { data: WaitingReport }) {
         </div>
       </div>
       <p>
-        {s.from} 至 {s.to} · {s.months} 个独立月度批次 · {s.pairs.toLocaleString()} 组对照，另有{' '}
-        {s.skipped} 组缺少可用历史
+        {s.from} 至 {s.to} · {s.months} 个月度批次 · {s.pairs.toLocaleString()} 组对照，另有 {s.skipped}{' '}
+        组缺少可用历史
       </p>
       <div className="labMetrics">
         <div>
@@ -189,6 +258,7 @@ export function WaitingTest({ data }: { data: WaitingReport }) {
           </p>
         </div>
       </div>
+      {s.matched && <Controls data={s.matched} />}
       <div className="labDecision">
         <b>最不利于等待的反例</b>
         <p>

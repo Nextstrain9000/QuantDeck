@@ -1,3 +1,4 @@
+import { matchProtocol } from '../../shared/lab/match-protocol.mjs'
 import { timingProtocol } from '../../shared/lab/wait-protocol.mjs'
 import { timingTest } from '../../shared/lab/timing.mjs'
 import { buildStyleReference } from './styles.mjs'
@@ -115,14 +116,16 @@ export async function evaluate({
   const raw = await acquire({ dir, onProgress, ...options })
   // The data-only v1 fingerprint remains reproducible. Include the decision
   // recipe and compatibility revision for new archives.
-  const engine = { revision: 3, waiting: fingerprint(timingProtocol) }
+  const prior = { revision: 3, waiting: fingerprint(timingProtocol) }
+  const withMatches = !options.frozen || options.frozen.engine?.revision >= 4
+  const engine = withMatches ? { ...prior, revision: 4, matched: fingerprint(matchProtocol) } : prior
   if (options.frozen?.engine && fingerprint(options.frozen.engine) !== fingerprint(engine))
     throw Error('研究方法发生变化，请在原版本中复核')
   if (!options.frozen || options.frozen.engine) raw.manifest.engine = engine
   const input = assemble(raw, onProgress)
   const report = replay(input, onProgress)
   onProgress('核算交易成本临界值', 1, 2, '留后检验')
-  const waiting = timingTest(input, onProgress)
+  const waiting = timingTest(input, onProgress, undefined, withMatches)
   if (audit)
     writeFileSync(audit, JSON.stringify({ ...auditFile(input, report), waiting }), { mode: 0o600 })
   const packet = prepare(input, report, waiting)

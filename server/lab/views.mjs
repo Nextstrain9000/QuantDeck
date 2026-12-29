@@ -97,6 +97,12 @@ export function waitingContext() {
       meanPoints: +(rule.difference * 100).toFixed(3),
       ci: rule.ci?.map((x) => +(x * 100).toFixed(3)),
       reached: rule.reached,
+      styleControl: rule.matched
+        ? {
+            selectionContributionPoints: +(100 * rule.matched.effects.selection).toFixed(3),
+            assessment: rule.matched.statement,
+          }
+        : undefined,
       missed: rule.missed,
       avoided: rule.avoided,
       universe: '沪深 300 当期成分，月末等待站回均线与下一收盘直接观察相比，非单一标的',

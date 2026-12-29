@@ -995,3 +995,32 @@
     padding: 11px 0;
   }
 }
+
+.waitMatch {
+  margin: 18px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+}
+.waitMatch .labMetrics {
+  margin: 12px 0;
+}
+.labWait .waitMatch .labMetrics b {
+  font-size: 16px;
+}
+.waitMatch summary {
+  margin-top: 8px;
+  color: var(--blue);
+  font-size: 12px;
+  cursor: pointer;
+}
+@container lab (max-width:810px) {
+  .waitMatch .labMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+@container lab (max-width:380px) {
+  .labWait .waitMatch .labMetrics b {
+    font-size: 13px;
+  }
+}

@@ -2,6 +2,7 @@ import { firstSignals, shortGap, priceSignal, pairInterval } from '../waiting.mj
 import { timingProtocol as spec } from './wait-protocol.mjs'
 import { protocol } from './protocol.mjs'
 import { emptyBook, simulatePeriod } from './portfolio.mjs'
+import { matchedPanel, matchedSummary } from './matched.mjs'
 import { mean, sum } from './stats.mjs'
 
 // Start with the 70 most recent actual observations at the decision date.
@@ -22,13 +23,14 @@ export function windowFor(panel, symbol, i, until) {
     return priceSignal(rows)
   })
 }
-export function timingMonth(panel, slice, stop, debug) {
+export function timingMonth(panel, slice, stop, debug, withMatches = true) {
   const { dates } = panel
   const start = slice.i + 1
   if (stop >= dates.length || stop <= start + spec.maxDelay) throw Error('月度对照缺少完整等待窗口')
   if (spec.fee !== protocol.buyFee) throw Error('入场费用假设不一致')
-  const values = []
-  for (const { symbol } of slice.rows) {
+  const values = [],
+    readers = new Map()
+  for (const { symbol, group } of slice.rows) {
     const times = windowFor(panel, symbol, slice.i, stop - 2)
     if (!times) continue
     const positions = new Map()
@@ -56,8 +58,10 @@ export function timingMonth(panel, slice, stop, debug) {
       }
       return positions.get(signal)
     }
+    if (withMatches) readers.set(symbol, get)
     const pair = {
       symbol,
+      group,
       now: get(slice.i),
       fixed: get(slice.i + spec.fixedDelay),
       entry: get(times.entry),
@@ -69,6 +73,9 @@ export function timingMonth(panel, slice, stop, debug) {
   if (debug) debug(slice.signalDate, values)
   const n = values.length
   const average = (fn) => mean(values.map(fn))
+  const matched = withMatches
+    ? matchedPanel(values, (symbol, delay) => readers.get(symbol)(slice.i + delay))
+    : null
   const aggregate = (mode) => {
     const r = values.map((x) => x[mode])
     const difference = average((x) => x[mode].gain - x.now.gain)
@@ -91,6 +98,7 @@ export function timingMonth(panel, slice, stop, debug) {
       missed: values.filter((v) => v[mode].idle && v.now.gain > 0).length,
       avoided: values.filter((v) => v[mode].idle && v.now.gain < 0).length,
       attribution,
+      matched: matched?.(mode),
     }
   }
   return {
@@ -142,17 +150,18 @@ function section(months, mode) {
     attribution: Object.fromEntries(
       ['entered', 'notReached', 'blocked'].map((k) => [k, mean(rows.map((r) => r.attribution[k]))]),
     ),
+    matched: matchedSummary(months, mode),
     winMonths: rows.filter((r) => r.difference > 0).length,
     ci,
     passed,
   }
 }
-export function timingTest(input, onProgress = () => {}, debug) {
+export function timingTest(input, onProgress = () => {}, debug, withMatches = true) {
   const { panel, slices } = input
   const closed = slices.filter((s) => !s.preview && s.entry && s.signalDate.slice(0, 7) >= spec.from)
   const periods = []
   for (let j = 0; j + 1 < closed.length; j++) {
-    periods.push(timingMonth(panel, closed[j], closed[j + 1].i + 1, debug))
+    periods.push(timingMonth(panel, closed[j], closed[j + 1].i + 1, debug, withMatches))
     onProgress('检验等待的机会成本', j + 1, closed.length - 1, closed[j].signalDate)
   }
   const summarize = (key) => ({

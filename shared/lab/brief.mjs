@@ -35,6 +35,9 @@ export function labBrief(info, record) {
           id: info.waiting.protocol.id,
           primary: info.waiting.entry.check,
           comparisonOnly: info.waiting.add.check,
+          matchedMethod: info.waiting.entry.check.matched
+            ? 'matched.effects 按未入场、入场日期、风格分布、同日同风格选股分解整批净回报差，ci 仅为最后一项的区间。perFill 只对实际计入者取平均。事后解释，不能更改检验结论。'
+            : undefined,
           method:
             '同批下一收盘计入与等待站回均线、回撤企稳对照，最多等十天，始终未触发记零。毛差 gross，净差 difference 已计单边 15 基点。各月独立，均为小数，转换百分比需乘 100。',
         }
@@ -177,6 +180,24 @@ export function describeLab(lab) {
   }
   if (lab.waiting && lab.focus === 'waiting') {
     const t = lab.waiting.primary
+    if (t.matched) {
+      const a = t.matched,
+        e = a.effects
+      const point = (x) => pct(x, 3) + ' 个百分点'
+      blocks.unshift(
+        '**同日对照**\n按整批观察，留空贡献 ' +
+          point(e.cash) +
+          '，入场日期 ' +
+          point(e.date) +
+          '，风格分布 ' +
+          point(e.style) +
+          '，同风格选股 ' +
+          point(e.selection) +
+          '。' +
+          a.statement +
+          '。仅作事后分解。',
+      )
+    }
     blocks.unshift(
       '**入场对照 · ' +
         lab.waiting.id +

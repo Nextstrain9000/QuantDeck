@@ -298,3 +298,50 @@ test('published evidence remains coherent and the unselected ticker gets no borr
   assert.ok(describeLab({ ...brief, focus: 'waiting' }).includes('未等到按零'))
   assert.equal(securityView('f110022', 'reference').included, false)
 })
+
+test('same-close controls exclude the focal name and blocked purchases, and use only the fixed cohort', async () => {
+  const { matchedPanel } = await import('../shared/lab/matched.mjs')
+  const rows = Array.from({ length: 12 }, (_, i) => ({
+    symbol: i,
+    group: i < 9 ? 'A' : 'B',
+    now: { gain: 0.01 },
+    entry: { gain: i === 0 ? 0.1 : 0, idle: i !== 0, delay: 3 },
+  }))
+  const compare = () =>
+    matchedPanel(rows, (i, d) => {
+      assert.equal(d, 3)
+      return { gain: i === 0 ? 0.1 : i < 9 ? 0.03 : i === 11 ? 12 : 0.06, blocked: i === 11 }
+    })('entry')
+  const result = compare()
+  assert.equal(result.filled, 1)
+  assert.equal(result.fallback, 0)
+  near(result.effects.cash, (-0.01 * 11) / 12)
+  near(result.effects.date, (0.036 - 0.01) / 12)
+  near(result.effects.style, (0.03 - 0.036) / 12)
+  near(result.effects.selection, (0.1 - 0.03) / 12)
+  near(result.perFill, 0.07)
+  rows[1].group = undefined
+  assert.equal(compare().fallback, 1)
+  near(compare().effects.style, 0)
+  rows[0].entry = { gain: 0, idle: false, blocked: true }
+  assert.equal(compare().perFill, null)
+  near(compare().effects.cash, -0.01)
+})
+test('published same-close effects reconcile with both timing rules, including all skipped periods', () => {
+  const { summary } = loadPacket('reference')
+  for (const mode of ['entry', 'add']) {
+    const w = summary.waiting
+    const samples = [
+      ...w.periods.map((m) => m[mode]),
+      ...['all', 'early', 'check'].map((k) => w[mode][k]),
+    ]
+    for (const row of samples) {
+      const r = row.matched
+      assert.equal(r.filled, (row.triggered ?? row.reached) - row.blocked)
+      assert.ok(r.fallback >= 0 && r.fallback <= r.filled)
+      assert.ok(Math.abs(Object.values(r.effects).reduce((a, b) => a + b, 0) - row.difference) < 2.51e-7)
+    }
+  }
+  const brief = labBrief(summary)
+  assert.match(describeLab({ ...brief, focus: 'waiting' }), /同日对照/)
+})
