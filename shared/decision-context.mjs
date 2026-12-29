@@ -10,7 +10,8 @@ export const wantsTiming = (question) =>
 // A question from a card may change the scenario but never the actual saved plan.
 // Do not reuse notes from another instrument or accept client-calculated outcomes.
 export function decisionContext(d, study, question, options = {}, pins = []) {
-  const { entryOptions, customHurdle } = options
+  const { entryOptions } = options
+  const customHurdle = options.customHurdle ?? entryOptions?.assumptions
   const result = { ...study }
   const assumptions = entryOptions?.assumptions || customHurdle
   if (assumptions?.exit && study.lens) {
@@ -23,22 +24,27 @@ export function decisionContext(d, study, question, options = {}, pins = []) {
   }
   if (!supported(d) || !d.anchor) return result
   const explicit = options.point?.symbol === d.symbol ? options.point : undefined
-  const active = pins.find((p) => p.symbol === d.symbol && !p.archived)
+  const current = pins.find((p) => p.symbol === d.symbol && !p.archived)
+  const active = pinBrief(current)?.monitoring ? current : null
   const wants = !!explicit || !!entryOptions || wantsTiming(question)
   if (!wants) return result
-  const saved = explicit || pinBrief(active)
+  const saved = explicit || pinBrief(current)
+  const historical = explicit && (!explicit.active || explicit.monitoring === false)
   const mode =
     entryOptions?.mode ||
     (/加仓|补仓|回撤企稳/.test(question)
       ? 'add'
       : /站回均线|建仓/.test(question)
         ? 'entry'
-        : active?.mode || 'entry')
+        : (explicit ? Object.keys(plans).find((k) => plans[k] === explicit.rule) : active?.mode) ||
+          'entry')
   if (!Object.hasOwn(plans, mode)) throw Error('请重新选择追踪条件')
   const limit = entryOptions
     ? (entryOptions.limit ?? null)
     : explicit
-      ? explicit.priceCap
+      ? historical
+        ? null
+        : (explicit.priceCap ?? null)
       : (active?.limit ?? null)
   const view = entryDecision(d, study, { mode, limit })
   result.entry = {

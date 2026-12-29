@@ -229,7 +229,7 @@ export function ForwardTest({
       <div className="labBetween">
         <div>
           <h3>锁定名单，等新行情验证</h3>
-          <p>QD-FWD-01 · 北京时间每月一批 · 主要看 20 日相对等权的差异</p>
+          <p>QD-FWD-01 · 每月一批 · 主看 20 日相对等权差异</p>
         </div>
         <div className="labButtons">
           {n > 0 && (

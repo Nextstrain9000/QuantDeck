@@ -9,7 +9,7 @@ import {
   Download,
   Sparkles,
 } from 'lucide-react'
-import { capExplanation } from '../shared/expectations.mjs'
+import { capExplanation, sameCap } from '../shared/expectations.mjs'
 import { entryDecision, supported } from '../shared/entry-window.mjs'
 import { plans } from '../shared/waiting.mjs'
 import { pinState, pinWindows } from '../shared/pin.mjs'
@@ -161,8 +161,7 @@ export function EntryPlan({ d, study, proposal }: { d: Dossier; study: Study; pr
   const source = proposal && proposal.cap.limit === limit ? proposal : undefined
   const same =
     existing &&
-    (!source ||
-      (existing.scenario?.limit === source.cap.limit && existing.scenario?.date === source.cap.date)) &&
+    (!source || sameCap(existing.scenario, source.cap)) &&
     existing.mode === mode &&
     existing.limit === limit &&
     existing.window === duration &&

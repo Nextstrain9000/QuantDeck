@@ -381,3 +381,51 @@ test('a same-symbol request can override valuation assumptions without changing 
   assert.ok(prompt.includes('sh600519') && prompt.includes('"cap":97') && !prompt.includes('sz000525'))
   assert.ok(!prompt.includes('"anchor"'))
 })
+
+test('an expired, paused or invalidated ceiling cannot leak into a fresh entry question', () => {
+  const { d, study } = base()
+  const pin = start({ limit: 99 })
+  for (const overrides of [
+    { enabled: false },
+    { status: 'suspended' },
+    { status: 'invalid' },
+    { status: 'expired' },
+    { error: 'no data' },
+  ]) {
+    const result = decisionContext(d, study, '何时入场？', {}, [{ ...pin, ...overrides }])
+    assert.equal(result.entry.limit, null)
+    assert.equal(result.pin.priceCap, 99)
+    assert.equal(result.pin.monitoring, false)
+    assert.equal(decisionContext(d, study, '复核记录', { point: result.pin }, []).entry.limit, null)
+  }
+})
+test('copied valuation ceilings use their own assumptions even on a new entry card', async () => {
+  const { sameCap } = await import('../shared/expectations.mjs')
+  const { d, study } = base()
+  const lens = {
+    historical: true,
+    price: 100,
+    date: options.date,
+    period: study.report,
+    metric: 'PE',
+    cap: 1000,
+    base: 100,
+    recurring: 95,
+    multiple: 10,
+    exits: [9, 10, 11],
+  }
+  const assumptions = { years: 5, hurdle: 0.12, growth: 0.06, exit: 'low', buffer: 0.1 }
+  const cap = observationCap(lens, assumptions)
+  assert.equal(sameCap(cap, { ...cap }), true)
+  assert.equal(sameCap(cap, { ...cap, growth: 0.05 }), false)
+  const result = decisionContext(
+    d,
+    { ...study, lens },
+    '分析入场条件',
+    { entryOptions: { mode: 'entry', limit: cap.limit, assumptions } },
+    [],
+  )
+  assert.equal(result.lens.defaults.years, 5)
+  assert.equal(result.lens.defaults.hurdle, 0.12)
+  assert.ok(result.capLine.includes(String(cap.limit)))
+})

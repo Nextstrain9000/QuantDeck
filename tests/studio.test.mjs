@@ -306,3 +306,23 @@ test('conversational screening routes by market and fund class without applying 
   assert.ok(!screenIntent('这个股票什么时候值得加仓或者建仓？').requested)
   assert.ok(screenIntent('筛选建仓和补仓观察').timing)
 })
+
+test('a new evidence card starts a fresh prompt, then ordinary follow-ups keep that context', async () => {
+  const { recentTurns } = await import('../shared/conversations.mjs')
+  const pair = (q, a, raw) => [
+    { role: 'user', text: q },
+    { role: 'assistant', text: a, raw, attached: true },
+  ]
+  const entries = [
+    ...pair('5年假设', '12%', '{"customHurdle":{}}'),
+    ...pair('入场条件', '11.22', '{"entryOptions":{}}'),
+    ...pair('等多久', '仍需数据'),
+  ]
+  assert.deepEqual(
+    recentTurns(entries).map((r) => r.text),
+    ['入场条件', '11.22', '等多久', '仍需数据'],
+  )
+  entries.push(...pair('新条件', '失败', '{}'))
+  entries.at(-1).error = '无法连接'
+  assert.deepEqual(recentTurns(entries), [])
+})

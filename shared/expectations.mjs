@@ -206,3 +206,24 @@ export function capExplanation(cap) {
     ' 元。股本不变，不含分红和费用，只作观察条件。'
   )
 }
+
+export function sameCap(a, b) {
+  return (
+    !!a &&
+    !!b &&
+    [
+      'date',
+      'period',
+      'limit',
+      'metric',
+      'base',
+      'shares',
+      'multiple',
+      'growth',
+      'exit',
+      'buffer',
+      'hurdle',
+      'years',
+    ].every((key) => a[key] === b[key])
+  )
+}

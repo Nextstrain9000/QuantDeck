@@ -274,3 +274,14 @@ export function alertMaterial(title, body, evidence) {
     }
   return JSON.stringify(partial)
 }
+
+// A card is the start of a new evidence context, even inside a room for the
+// same security. Only subsequent follow-ups may draw on this card's turns.
+export function recentTurns(messages) {
+  const start = messages.findLastIndex((m) => m.raw && m.role !== 'user')
+  const recent = messages.slice(Math.max(0, start - 1, messages.length - 6))
+  return recent.filter((m, i, all) => {
+    const answer = m.role === 'user' ? all[i + 1] : m
+    return !!answer?.attached && !answer.error
+  })
+}

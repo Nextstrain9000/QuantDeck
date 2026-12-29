@@ -68,7 +68,13 @@ export function describeStudy(question, d, study, tracking) {
   const blocks = []
   function section(title, items) {
     const clean = [...new Set(items.filter(Boolean))]
-    if (clean.length) blocks.push('**' + title + '**\n' + clean.join(''))
+    if (clean.length)
+      blocks.push(
+        '**' +
+          title +
+          '**\n' +
+          clean.map((line) => (/[。！？…！\n；]$/.test(line) ? line : line + '。')).join(''),
+      )
   }
   if (tracking) {
     section('跟踪记录', [

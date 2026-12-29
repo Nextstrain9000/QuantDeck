@@ -677,7 +677,8 @@ export async function buildContext(
       customHurdle:
         explicit.customHurdle ??
         (target === last.dossier?.symbol && !explicit.event ? last.customHurdle : undefined),
-      point: explicit.point,
+      point:
+        explicit.point ?? (target === last.dossier?.symbol && !explicit.event ? last.point : undefined),
       tracking: explicit.tracking || (target === last.dossier?.symbol ? last.tracking : undefined),
       event: explicit.event || (target === last.dossier?.symbol ? last.event : undefined),
       grades: explicit.grades,

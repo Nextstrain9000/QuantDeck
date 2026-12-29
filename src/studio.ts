@@ -11,7 +11,7 @@ import { modelReview } from '../shared/evidence.mjs'
 import { useState, useRef } from 'react'
 import { request, err, type AI, type Quotes, type Workspace } from './data'
 import { buildContext, type Dossier, type Peer } from './Insights'
-import { focusOf, mentions, requestText, identify } from '../shared/conversations.mjs'
+import { focusOf, mentions, requestText, identify, recentTurns } from '../shared/conversations.mjs'
 
 export type Candidate = {
   pe?: number | null
@@ -106,8 +106,17 @@ function sourceTopic(input: string) {
   const a = JSON.parse(input || '{}')
   if (a.lab)
     return {
-      id: 'lab:' + a.lab.rule + ':' + (a.lab.period?.date || a.lab.asOf),
-      title: '策略复核 · ' + (a.lab.period?.date || a.lab.asOf),
+      id:
+        'lab:' +
+        a.lab.rule +
+        ':' +
+        (a.lab.focus || 'overview') +
+        ':' +
+        (a.lab.period?.date || a.lab.asOf),
+      title:
+        (a.lab.focus === 'waiting' ? '入场对照' : a.lab.focus === 'forward' ? '前瞻检验' : '策略复核') +
+        ' · ' +
+        (a.lab.period?.date || a.lab.asOf),
     }
   const s = focusOf(a)
   if (s) return topicFor(s, a.dossier?.name || a.name || a.quote?.name || a.metrics?.name)
@@ -197,6 +206,7 @@ export function useStudio(
     if (
       fromPage &&
       r.messages.at(-2)?.text === message &&
+      r.messages.at(-1)?.raw === raw &&
       !r.messages.at(-1)?.error &&
       Date.now() - (r.last || 0) < 120000
     ) {
@@ -210,13 +220,7 @@ export function useStudio(
       mode !== 'local' &&
       !missingKey &&
       (ai.protocol === 'device' ? !!db.device?.id : ai.protocol === 'server' ? db.serverAI : !!ai.model)
-    const history =
-      attach && !raw
-        ? r.messages.slice(-6).filter((m, i, all) => {
-            const answer = m.role === 'user' ? all[i + 1] : m
-            return !!answer?.attached && !answer.error
-          })
-        : []
+    const history = attach && !raw ? recentTurns(r.messages) : []
     const output: Message = {
       attached: attach,
       raw,
@@ -243,7 +247,7 @@ export function useStudio(
         })
       const source = !attach ? '' : raw || (r.symbol ? JSON.stringify({ target: r.symbol }) : undefined)
       let content = await cancellable(
-        buildContext(message, source, base, attach ? r.context || '' : ''),
+        buildContext(message, source, base, attach && !raw ? r.context || '' : ''),
         ctrl.signal,
       )
       ctrl.signal.throwIfAborted()
@@ -278,8 +282,11 @@ export function useStudio(
           verification: modelReview(study, mode === 'deep' || /历史|复盘|回测|相似/.test(message)),
         })
       } else if (ev.lab) {
-        output.label = ev.lab.rule + ' · ' + ev.lab.status
-        output.basis = [ev.lab.design, ev.lab.limits].join('\n')
+        output.label =
+          (ev.lab.forward?.id || (ev.lab.focus === 'waiting' && ev.lab.waiting?.id) || ev.lab.rule) +
+          ' · ' +
+          ev.lab.status
+        output.basis = [ev.lab.forward?.design, ev.lab.design, ev.lab.limits].filter(Boolean).join('\n')
       } else if (ev.candidates) {
         output.label = (ev.scope || '候选池') + ' · ' + ev.candidates.length + ' 个标的'
         if (ev.screen) {
