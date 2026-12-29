@@ -1,3 +1,4 @@
+import { nativeAlert, nativeInfo } from './native-alerts.mjs'
 import { beginPin, pinSchema, pinService, togglePin } from './pins.mjs'
 import { study } from './study.mjs'
 import { evidencePoint, evidenceChanges, watchText } from '../shared/decision-watch.mjs'
@@ -34,6 +35,7 @@ export const initial = () => ({
   alerts: [],
   smart: [],
   pins: [],
+  desktopMode: 'off',
   automatedAI: false,
   daily: false,
   lastDaily: '',
@@ -68,6 +70,7 @@ function event(title, body, evidence = null) {
   const record = { id: id(), time: Date.now(), title, body, read: false }
   if (evidence) record.evidence = evidence
   db.events.unshift(record)
+  nativeAlert(record, db.desktopMode)
   const idAtCreation = db.autoDeviceId
   if (
     db.automatedAI &&
@@ -117,6 +120,7 @@ const symbol = z
   .refine((v) => norm(v) === v)
 const edit = z.discriminatedUnion('type', [
   pinSchema(symbol),
+  z.object({ type: z.literal('native'), mode: z.enum(['off', 'private', 'full', 'test']) }).strict(),
   z.object({ type: z.literal('smart'), symbol }),
   z.object({ type: z.literal('daily'), enabled: z.boolean() }),
   z.object({
@@ -194,6 +198,17 @@ export async function change(body) {
         throw Error('请先配置默认模型或保存本机连接')
       db.autoDeviceId = a.enabled ? a.deviceId : undefined
       db.automatedAI = a.enabled
+      break
+    case 'native':
+      if (a.mode !== 'off' && !nativeInfo(db.desktopMode)?.available)
+        throw Error('当前系统暂不支持桌面通知')
+      if (a.mode === 'test') {
+        if (!['private', 'full'].includes(db.desktopMode)) throw Error('请先开启桌面通知')
+        nativeAlert(
+          { id: id(), title: 'QuantDeck · 通知测试', body: '桌面通知测试，点击返回智能提醒。' },
+          db.desktopMode,
+        )
+      } else db.desktopMode = a.mode
       break
     case 'pin':
       await beginPin(db, a)

@@ -55,13 +55,13 @@ import {
   type AI,
   type Bar,
 } from './data'
-const Strategy=React.lazy(async()=>{
- try{
-  const section=await import('./Strategy')
-  return {default:section.Strategy}
- }catch{
-  return {default:()=> <Empty>策略模块暂时无法读取，请检查连接后刷新页面。</Empty>}
- }
+const Strategy = React.lazy(async () => {
+  try {
+    const section = await import('./Strategy')
+    return { default: section.Strategy }
+  } catch {
+    return { default: () => <Empty>策略模块暂时无法读取，请检查连接后刷新页面。</Empty> }
+  }
 })
 const pages = [
   { id: 'home', name: '股票优选', icon: Compass, view: Discover, group: '发现机会' },
@@ -325,7 +325,7 @@ function App() {
         for (const e of next.events
           .filter((e) => !e.read && !prev.events.some((v) => e.id === v.id))
           .slice(0, 4)) {
-          notify(e)
+          if (!next.desktop) notify(e)
           toast(e.title)
         }
       }

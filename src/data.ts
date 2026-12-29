@@ -33,6 +33,12 @@ export type Series = Record<string, Bar[]>
 export type Article = { title: string; source: string; time: number; url: string; intro: string }
 export type Workspace = {
   watch: string[]
+  desktop?: {
+    mode: 'off' | 'private' | 'full'
+    available: boolean
+    platform: string
+    last?: { state: 'shown' | 'failed' | 'requested'; at: number } | null
+  }
   pins: import('./decisionData').Pin[]
   daily: boolean
   lastDaily?: string

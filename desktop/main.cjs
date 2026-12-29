@@ -1,4 +1,13 @@
-const { app, BrowserWindow, shell, dialog, Menu, session, safeStorage } = require('electron')
+const {
+  app,
+  BrowserWindow,
+  shell,
+  dialog,
+  Menu,
+  session,
+  safeStorage,
+  Notification,
+} = require('electron')
 const { randomUUID } = require('node:crypto')
 const { join } = require('node:path')
 const { once } = require('node:events')
@@ -6,7 +15,7 @@ const { mkdirSync } = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const origin = 'http://127.0.0.1:43179'
 let server, win
-function create() {
+function create(fragment = '') {
   win = new BrowserWindow({
     width: 1440,
     height: 960,
@@ -38,7 +47,7 @@ function create() {
   win.on('closed', () => {
     win = null
   })
-  win.loadURL(origin)
+  win.loadURL(origin + fragment)
 }
 async function start() {
   await app.whenReady()
@@ -70,6 +79,19 @@ async function start() {
       callback({ requestHeaders: headers })
     },
   )
+  if (process.platform === 'win32') app.setAppUserModelId('app.quantdeck.research')
+  const alerts = await import(pathToFileURL(join(app.getAppPath(), 'server', 'native-alerts.mjs')).href)
+  alerts.attachNativeAlerts(Notification, () => {
+    if (!win || win.isDestroyed()) {
+      create('/#alerts')
+      return
+    }
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    if (win.webContents.getURL().startsWith(origin + '/'))
+      win.webContents.loadURL(origin + '/#alerts').catch(() => {})
+  })
   const { server: local } = await import(
     pathToFileURL(join(app.getAppPath(), 'server', 'main.mjs')).href
   )

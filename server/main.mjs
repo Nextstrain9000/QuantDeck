@@ -1,3 +1,4 @@
+import { nativeInfo } from './native-alerts.mjs'
 import { deviceAccess, deviceInfo, editDevice } from './device.mjs'
 import fs from 'node:fs'
 import { listModels } from './routes-ai.mjs'
@@ -28,6 +29,8 @@ if (!local && (dev || !pass || pass.length < 16))
 const state = (req) => ({
   device: deviceAccess(req) ? deviceInfo() : undefined,
   ...db,
+  desktopMode: undefined,
+  desktop: deviceAccess(req) ? nativeInfo(db.desktopMode) : undefined,
   webhook: !!process.env.ALERT_WEBHOOK,
   serverAI: !!(process.env.AI_ENDPOINT && process.env.AI_MODEL),
   serverModel: serverModel(),
@@ -70,7 +73,10 @@ app.use(
   express.json({ limit: '70kb' }),
   (req, res, next) => {
     if (
-      (req.body?.deviceId || req.body?.protocol === 'device' || req.path === '/ai/device') &&
+      (req.body?.deviceId ||
+        req.body?.protocol === 'device' ||
+        req.path === '/ai/device' ||
+        req.body?.type === 'native') &&
       !deviceAccess(req)
     )
       return res.status(403).json({ error: '此连接仅限本机客户端使用' })

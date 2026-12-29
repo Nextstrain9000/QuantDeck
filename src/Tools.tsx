@@ -40,6 +40,61 @@ export function Alerts() {
   }
   return (
     <>
+      {db.desktop && (
+        <Panel
+          title="桌面通知"
+          actions={
+            <Switch
+              label="桌面通知"
+              value={db.desktop.mode !== 'off'}
+              change={() =>
+                edit({ type: 'native', mode: db.desktop?.mode === 'off' ? 'private' : 'off' })
+              }
+            />
+          }
+        >
+          <p className="fine">
+            {!db.desktop.available
+              ? '当前系统不支持桌面通知。'
+              : db.desktop.platform === 'darwin'
+                ? '程序运行时，关闭窗口仍可接收提醒。退出应用将停止检查。'
+                : '请保持程序运行，可最小化窗口。退出应用将停止检查。'}{' '}
+            通知需要系统授权。
+          </p>
+          {db.desktop.mode !== 'off' && (
+            <div className="listRow">
+              <div>
+                <h3>显示标的与触发原因</h3>
+                <small>关闭时只提示有新变化，隐藏名称、价格和内容。</small>
+              </div>
+              <Switch
+                label="显示标的与触发原因"
+                value={db.desktop.mode === 'full'}
+                change={() =>
+                  edit({ type: 'native', mode: db.desktop?.mode === 'full' ? 'private' : 'full' })
+                }
+              />
+            </div>
+          )}
+          {db.desktop.mode !== 'off' && (
+            <div className="listRow">
+              <Button onClick={() => edit({ type: 'native', mode: 'test' })}>
+                <BellRing />
+                测试桌面通知
+              </Button>
+              <small>
+                {db.desktop.last
+                  ? db.desktop.last.state === 'failed'
+                    ? '系统未接受，请核对权限和应用签名。'
+                    : db.desktop.last.state === 'shown'
+                      ? '系统已接收通知。'
+                      : '已请求系统显示，请确认通知中心。'
+                  : '测试不会调用 AI 或推送服务。'}
+              </small>
+            </div>
+          )}
+        </Panel>
+      )}
       <PinBook />
       <Panel
         title="智能监测"
@@ -190,15 +245,18 @@ export function Alerts() {
         <Panel
           title="价格与涨跌提醒"
           actions={
-            <Button onClick={allow} disabled={perm === 'granted'}>
-              <BellRing />
-              {perm === 'granted' ? '通知已启用' : '启用系统通知'}
-            </Button>
+            !db.desktop && (
+              <Button onClick={allow} disabled={perm === 'granted'}>
+                <BellRing />
+                {perm === 'granted' ? '通知已启用' : '启用系统通知'}
+              </Button>
+            )
           }
         >
           <p className="fine">
-            服务运行时每分钟检查一次，首次满足条件时提醒，离开条件后可再次触发。页面打开并获授权时发送系统通知。
-            {db.webhook ? '已配置后台 Webhook。' : '如需关闭页面后推送，可在 .env 配置 Webhook。'}
+            服务运行时每分钟检查一次，首次满足条件时提醒，离开条件后可再次触发。
+            {!db.desktop && '页面打开并获授权时发送系统通知。'}
+            {db.webhook && '已配置后台 Webhook。'}
             {db.checked && '上次检查 ' + stamp(db.checked)}
           </p>
           {db.alerts.map((a) => (
