@@ -1,3 +1,4 @@
+import { marketAnchor } from '../shared/entry-window.mjs'
 import { levels, earningsBridge, valuationLens, firmCheckpoints } from '../shared/accounting.mjs'
 import {
   financials,
@@ -83,6 +84,7 @@ export function research(s) {
           }
         : undefined,
     }
+    dossier.anchor = marketAnchor(dossier, bars)
     dossier.valuation = valuationLens(dossier)
     dossier.checkpoints = firmCheckpoints(dossier)
     return dossier

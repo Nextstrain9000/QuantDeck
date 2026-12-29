@@ -56,6 +56,7 @@ type Risk = {
   benchmarkDD: number
 }
 export type Review = {
+  waiting?: import('./decisionData').Paired | null
   first: string
   last: string
   split: string
@@ -97,6 +98,10 @@ type Archive = {
   }[]
 }
 export type Study = {
+  conditions?: Record<import('./decisionData').EvidenceRule, import('./decisionData').PinView>
+  strategy?: import('./decisionData').StrategyCheck | null
+  lens?: import('./decisionData').Lens | null
+  style?: import('./decisionData').Style | null
   positions?: Positions | null
   archive?: Archive | null
   symbol: string

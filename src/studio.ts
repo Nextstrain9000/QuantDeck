@@ -6,6 +6,7 @@ import {
   multipleWarnings,
 } from '../shared/interpret.mjs'
 import { readStudy, partialStudy, type Study } from './studyData'
+import { decisionContext } from '../shared/decision-context.mjs'
 import { modelReview } from '../shared/evidence.mjs'
 import { useState, useRef } from 'react'
 import { request, err, type AI, type Quotes, type Workspace } from './data'
@@ -103,6 +104,11 @@ export const topicFor = (symbol: string, name = ''): Topic => ({
 })
 function sourceTopic(input: string) {
   const a = JSON.parse(input || '{}')
+  if (a.lab)
+    return {
+      id: 'lab:' + a.lab.rule + ':' + (a.lab.period?.date || a.lab.asOf),
+      title: '策略复核 · ' + (a.lab.period?.date || a.lab.asOf),
+    }
   const s = focusOf(a)
   if (s) return topicFor(s, a.dossier?.name || a.name || a.quote?.name || a.metrics?.name)
   if (a.event)
@@ -178,7 +184,14 @@ export function useStudio(
     if (!db || !message.trim()) return
     const codes = mentions(message, topic.symbol),
       code = codes[0]
-    if (attach && !raw && codes.length === 1 && !topic.symbol) topic = topicFor(code)
+    if (
+      attach &&
+      !raw &&
+      codes.length === 1 &&
+      !topic.symbol &&
+      !(code === 'sh510300' && (topic.id.startsWith('lab:') || /策略验证|质量动量/.test(message)))
+    )
+      topic = topicFor(code)
     const r = enter(topic)
     if (jobs.current.has(r.id)) return
     if (
@@ -252,16 +265,21 @@ export function useStudio(
         r.stage = '正在核对原始资料与历史样本'
         refresh()
         output.dossier = d
-        const study = await cancellable(
+        const initialStudy = await cancellable(
           readStudy(d).catch(() => partialStudy(d)),
           ctrl.signal,
         )
         ctrl.signal.throwIfAborted()
+        const study = decisionContext(d, initialStudy, message, ev, db.pins || [])
+        if (study.entry) output.label = identify(d.symbol, d.name) + '　' + study.entry.label
         output.study = study
         content = JSON.stringify({
           ...ev,
           verification: modelReview(study, mode === 'deep' || /历史|复盘|回测|相似/.test(message)),
         })
+      } else if (ev.lab) {
+        output.label = ev.lab.rule + ' · ' + ev.lab.status
+        output.basis = [ev.lab.design, ev.lab.limits].join('\n')
       } else if (ev.candidates) {
         output.label = (ev.scope || '候选池') + ' · ' + ev.candidates.length + ' 个标的'
         if (ev.screen) {

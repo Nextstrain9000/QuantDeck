@@ -1,7 +1,11 @@
+import type { Proposal } from './decisionData'
+import { ManagerStudy, ValuationStudy, StrategyNote } from './DecisionDetail'
+import { EntryPlan } from './EntryPlan'
 import { PositionStudy } from './Positions'
 import { noteText } from '../shared/notebook.mjs'
 import { useState, useEffect, useRef } from 'react'
 import {
+  Calculator,
   Maximize2,
   X,
   ArrowUpRight,
@@ -24,6 +28,8 @@ function points(v: number | null) {
   return v == null ? '—' : fmt(v) + ' 个百分点'
 }
 export function DossierStudy({ d }: { d: Dossier }) {
+  const [proposal, apply] = useState<Proposal>()
+  const anchor = useRef<HTMLDivElement>(null)
   const [study, set] = useState<Study>(),
     [failed, fail] = useState(false),
     [retry, reload] = useState(0)
@@ -45,7 +51,21 @@ export function DossierStudy({ d }: { d: Dossier }) {
     )
   if (!study || study.symbol !== d.symbol || study.date !== d.timing.date)
     return <small>核对历史样本与原始资料…</small>
-  return <Evidence d={d} study={study} />
+  return (
+    <>
+      <div ref={anchor} hidden={!d.anchor && !study.conditions}>
+        <EntryPlan key={d.symbol + JSON.stringify(proposal)} d={d} study={study} proposal={proposal} />
+      </div>
+      <Evidence
+        d={d}
+        study={study}
+        apply={(v) => {
+          apply(v)
+          requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: 'center' }))
+        }}
+      />
+    </>
+  )
 }
 function KeyFigures({ items }: { items: [string, React.ReactNode][] }) {
   return (
@@ -554,7 +574,17 @@ function Scenario({ d, state, disputed }: { d: Dossier; state: Scenarios; disput
     </>
   )
 }
-export function Evidence({ d, study, answer }: { d: Dossier; study: Study; answer?: string }) {
+export function Evidence({
+  d,
+  study,
+  answer,
+  apply,
+}: {
+  d: Dossier
+  study: Study
+  answer?: string
+  apply?: (v: Proposal) => void
+}) {
   const expanded = useRef<HTMLDialogElement>(null)
   const [full, toggle] = useState(false)
   useEffect(() => {
@@ -581,6 +611,11 @@ export function Evidence({ d, study, answer }: { d: Dossier; study: Study; answe
   const proof = review?.windows[1]?.all
   const tabs = [
     ['依据', Scale],
+    ...(study.lens
+      ? ([['回报门槛', Calculator]] as const)
+      : study.style
+        ? ([['风格检验', Calculator]] as const)
+        : []),
     ['历史验证', ChartNoAxesCombined],
     ['情景推演', Waypoints],
     ['原始资料', FileSearch],
@@ -607,8 +642,24 @@ export function Evidence({ d, study, answer }: { d: Dossier; study: Study; answe
           导出研究记录
         </button>
       </div>
+      {tab === '回报门槛' && study.lens && (
+        <ValuationStudy
+          d={d}
+          lens={study.lens}
+          apply={
+            apply
+              ? (v) => {
+                  toggle(false)
+                  apply(v)
+                }
+              : undefined
+          }
+        />
+      )}
+      {tab === '风格检验' && study.style && <ManagerStudy d={d} style={study.style} />}
       {tab === '依据' && (
         <>
+          {study.strategy && <StrategyNote s={study.strategy} />}
           {(
             [
               ['支持证据', o.supporting],
@@ -676,7 +727,7 @@ export function Evidence({ d, study, answer }: { d: Dossier; study: Study; answe
         <div>
           <b>{o.headline}</b>
           <small>
-            {study.date} ·{' '}
+            {study.date} · {study.lens ? '回报门槛 · ' : study.style ? '风格检验 · ' : ''}
             {proof?.n
               ? '相似行情 ' + proof.n + ' 组 · 20 日中位数 ' + pct(proof.median)
               : '可查看判断依据与后续核验条件'}

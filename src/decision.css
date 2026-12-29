@@ -1,0 +1,434 @@
+.entryPlan,
+.decisionBody,
+.pairStudy,
+.pinRow,
+.proofMore[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.entryPlan {
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 13px;
+}
+.proofTop,
+.pinLead,
+.pinGates,
+.proofSwitch,
+.pinProgress,
+.proofMore > summary,
+.pinName,
+.pinNote,
+.pinDelete,
+.pinEmpty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.proofTop,
+.pinLead {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.proofTop h3,
+.entryPlan h3 {
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  margin: 0;
+}
+.entryPlan h3 svg,
+.pinEmpty > svg,
+.pinName svg,
+.proofMore > summary {
+  color: var(--blue);
+}
+.entryPlan .pinLink {
+  gap: 3px;
+}
+.pinLink[aria-expanded='true'] svg,
+.proofMore[open] > summary svg {
+  transform: rotate(180deg);
+}
+.pinLead {
+  justify-content: flex-start;
+  font-size: 12px;
+  color: var(--second);
+}
+.pinLead strong,
+.pinState {
+  font-size: 12px;
+  color: var(--blue);
+  background: var(--hover);
+  border-radius: 6px;
+  display: inline-flex;
+  padding: 3px 8px;
+  font-weight: 600;
+}
+.pinState.blocked,
+.pinState.invalid,
+.pinState.suspended {
+  color: var(--text);
+  background: color-mix(in srgb, #faad32 20%, var(--card));
+}
+.entryPlan p,
+.pinRow p,
+.decisionBody p,
+.intel3 .entryPlan p {
+  line-height: 1.72;
+  font-size: 13px;
+  color: var(--second);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.entryPlan small,
+.pinEmpty small,
+.pinRow small,
+.decisionBody small,
+.pinSub,
+.proofTop > span {
+  font-size: 12px;
+  color: var(--second);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.proofRead {
+  border-top: 1px solid var(--line);
+  padding: 9px 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue);
+  font-size: 12px;
+  text-align: left;
+}
+.proofSwitch {
+  display: flex;
+  background: var(--soft);
+  border-radius: 9px;
+  padding: 3px;
+  justify-self: start;
+  max-width: 100%;
+  overflow-x: auto;
+  gap: 2px;
+}
+.proofSwitch button {
+  flex: none;
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--second);
+}
+.proofSwitch button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--card);
+  box-shadow: 0 1px 4px #16347810;
+  font-weight: 600;
+}
+.pinGates {
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+.pinGates span {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  color: var(--second);
+  gap: 3px;
+}
+.pinGates svg {
+  width: 14px;
+  height: 14px;
+  color: var(--grayline);
+}
+.pinGates .yes svg {
+  color: var(--blue);
+  stroke-width: 3;
+}
+.pinRisk {
+  padding: 9px 10px;
+  border-left: 2px solid #e6a443;
+  border-radius: 0 7px 7px 0;
+  background: color-mix(in srgb, #ffaf26 8%, var(--card));
+}
+.pinRules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 9px;
+}
+.pinRules label,
+.proofRange {
+  font-size: 12px;
+  color: var(--text);
+}
+.pinRules input,
+.pinRules select {
+  width: 100%;
+  display: block;
+  margin-top: 5px;
+  padding: 0 9px;
+  border-radius: 8px;
+  height: 36px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.pinRules input[aria-invalid='true'] {
+  border-color: var(--up);
+}
+.pinNote {
+  padding: 9px;
+  background: var(--soft);
+  border-radius: 8px;
+  font-size: 12px !important;
+  align-items: flex-start;
+}
+.pinNote svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.entryPlan .btn,
+.decisionBody .btn {
+  font-size: 12px;
+  height: 34px;
+  padding: 0 10px;
+}
+.entryPlan .btn svg,
+.decisionBody .btn svg {
+  height: 15px;
+  width: 15px;
+}
+.pairStudy {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.pairStudy,
+.pinRow,
+.decisionBody {
+  font-size: 13px;
+}
+.proofStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(95px, 100%), 1fr));
+  gap: 7px;
+}
+.proofStats > div {
+  border-radius: 8px;
+  background: var(--soft);
+  padding: 10px;
+}
+.proofStats b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.proofStats small {
+  display: block;
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+.proofMore > summary,
+.intel3 .proofMore > summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 12px;
+  list-style: none;
+  line-height: 1.6;
+}
+.proofMore > summary::-webkit-details-marker {
+  display: none;
+}
+.intel3 .proofMore > * + * {
+  margin: 0;
+}
+.proofTable {
+  overflow: auto;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.proofTable table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.proofTable table th,
+.proofTable table td {
+  white-space: nowrap;
+  height: auto;
+  padding: 9px 11px;
+  font-size: 12px;
+  text-align: right;
+  color: var(--second);
+}
+.proofTable th:first-child,
+.proofTable td:first-child {
+  text-align: left;
+}
+.proofTable tr.marked td {
+  color: var(--blue);
+  background: var(--hover);
+}
+.pinRow {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  gap: 7px;
+}
+.pinName {
+  font-weight: 600;
+  font-size: 14px;
+  flex-wrap: wrap;
+  text-align: left;
+  color: var(--text);
+}
+.pinRow .icon {
+  width: 30px;
+  height: 30px;
+}
+.pinRow .icon svg {
+  height: 16px;
+  width: 16px;
+}
+.pinRow ol {
+  padding: 0 0 0 18px;
+  margin: 0 0 0 4px;
+  border-left: 1px solid var(--line);
+  line-height: 1.6;
+}
+.pinRow li {
+  list-style: none;
+  margin: 6px 0;
+  color: var(--second);
+  position: relative;
+}
+.pinRow li:before {
+  content: '';
+  position: absolute;
+  left: -22px;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.pinRow li small,
+.pinEmpty small {
+  display: block;
+}
+.pinProgress progress {
+  width: 100%;
+  max-width: 250px;
+  appearance: none;
+  accent-color: var(--blue);
+  border: none;
+  height: 5px;
+  background: var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.pinProgress progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.pinProgress progress::-webkit-progress-value {
+  background: var(--blue);
+  border-radius: 5px;
+}
+.pinProgress small {
+  flex: none;
+}
+.pinEmpty {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 17px;
+  gap: 12px;
+}
+.pinEmpty svg {
+  flex-shrink: 0;
+}
+.pinDelete {
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--second);
+}
+.pinDelete button:last-child {
+  color: var(--up);
+}
+.proofRange {
+  display: grid;
+  grid-template-columns: auto 1fr 52px;
+  gap: 10px;
+  align-items: center;
+}
+.proofRange b {
+  color: var(--blue);
+  text-align: right;
+}
+.proofRange input {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--blue);
+  padding: 0;
+  height: 20px;
+}
+.styleWeight {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 107px 1fr 48px;
+  gap: 8px;
+  color: var(--second);
+  font-size: 12px;
+}
+.styleWeight div {
+  background: var(--line);
+  height: 6px;
+  border-radius: 8px;
+}
+.styleWeight div span {
+  display: block;
+  height: 6px;
+  border-radius: 8px;
+  background: var(--blue);
+}
+.styleWeight b {
+  text-align: right;
+}
+@media (max-width: 540px) {
+  .entryPlan {
+    padding: 11px;
+  }
+  .pinProgress progress {
+    max-width: 135px;
+  }
+  .pinProgress {
+    flex-wrap: wrap;
+  }
+  .pinProgress progress {
+    flex: 1;
+    min-width: 45px;
+  }
+  .proofStats > div {
+    padding: 8px;
+  }
+  .entryPlan .actions {
+    gap: 6px;
+  }
+  .entryPlan .btn {
+    height: 36px;
+  }
+  .proofSwitch button {
+    padding: 6px 9px;
+  }
+  .proofStats {
+    grid-template-columns: repeat(auto-fit, minmax(min(74px, 100%), 1fr));
+  }
+  .proofRange {
+    gap: 6px;
+  }
+}

@@ -1,3 +1,5 @@
+import { entryLines, pinLines } from './decision-context.mjs'
+import { decisionSections } from './decision-text.mjs'
 import { nextScenarios } from './accounting.mjs'
 const num = (n, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : '暂无')
 const pct = (n) => (Number.isFinite(n) ? num(n) + '%' : '暂无')
@@ -41,6 +43,11 @@ export function noteText(d, study, answer = '') {
   ]) {
     if (list.length) lines.push('', '【' + label + '】', ...list.map((s) => '· ' + s))
   }
+  for (const view of study.entry ? [study.entry] : Object.values(study.conditions || {}))
+    lines.push('', '【入场观察 · ' + view.rule + '】', ...entryLines(view))
+  if (study.capLine) lines.push('', '【观察价假设】', study.capLine)
+  if (study.pin) lines.push('', '【定点追踪】', ...pinLines(study.pin))
+  for (const [title, items] of decisionSections(study)) lines.push('', '【' + title + '】', ...items)
   if (f && d.bridge) {
     const b = d.bridge
     const v = d.valuation

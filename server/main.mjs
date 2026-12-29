@@ -9,13 +9,14 @@ import { norm } from '../shared/symbol.mjs'
 if (fs.existsSync('.env')) process.loadEnvFile('.env')
 const { analyze, loadAIConfig, serverModel } = await import('./ai.mjs')
 loadAIConfig()
-const { db, check, change, checkSmart } = await import('./store.mjs')
+const { db, check, change, checkSmart, checkPins } = await import('./store.mjs')
 const { news } = await import('./feeds.mjs')
 const { history, quotes, fund, search, completed } = await import('./markets.mjs')
 const { discover } = await import('./discovery.mjs')
 const { research, pulse } = await import('./research.mjs')
 const { holdings } = await import('./holdings.mjs')
 const { study } = await import('./study.mjs')
+const { mountLab } = await import('./lab/routes.mjs')
 const app = express()
 const dev = process.argv.includes('--dev'),
   host = process.env.HOST || '127.0.0.1',
@@ -77,6 +78,7 @@ app.use(
   },
 )
 setInterval(() => attempts.clear(), 60000).unref()
+mountLab(app)
 app.get('/api/holdings/:s', async (req, res) => res.json(await holdings(norm(req.params.s))))
 app.get('/api/study/:s', async (req, res) => res.json(await study(norm(req.params.s))))
 app.get('/api/research/:s', async (req, res) => res.json(await research(norm(req.params.s))))
@@ -91,7 +93,7 @@ app.post('/api/change', async (req, res) => {
   res.json(state(req))
 })
 app.post('/api/check', async (_, res) => {
-  await Promise.all([check(), checkSmart(true)])
+  await Promise.all([check(), checkSmart(true), checkPins(true)])
   res.json(state(req))
 })
 app.get('/api/search', async (req, res) =>
@@ -189,6 +191,7 @@ export const server = app.listen(port, host, () =>
   console.log('QuantDeck http://' + host + ':' + server.address().port),
 )
 const tick = () => {
+  if (db.pins.some((p) => p.enabled)) checkPins().catch(() => console.warn('定点追踪未完成'))
   if (db.smart.some((r) => r.enabled)) checkSmart().catch(() => console.warn('智能扫描未完成'))
   if (db.daily || db.alerts.some((a) => a.enabled) || db.subscriptions.some((a) => a.enabled))
     check().catch(() => console.warn('监控未完成'))

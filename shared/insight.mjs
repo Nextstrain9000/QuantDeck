@@ -90,6 +90,9 @@ export function reportNotes(f) {
   return notes
 }
 const fixed = (x) => Number(x.toFixed(4))
+// Equal prices can differ in the last bits after chaining split adjustments.
+// Tolerance is relative to the compared prices, far below a published tick.
+export const abovePrice = (a, b) => a - b > Math.max(Math.abs(a), Math.abs(b)) * 1e-11
 export function priceConditions(bars) {
   const x = bars.map((b) => b.price)
   const ma = (n, lag = 0) => avg(x.slice(x.length - n - lag, x.length - lag))
@@ -97,12 +100,12 @@ export function priceConditions(bars) {
     ma60 = ma(60),
     price = x.at(-1)
   const dd = fixed((price / Math.max(...x.slice(-60)) - 1) * 100)
-  const cross = [1, 2, 3].some((i) => x.at(-1 - i) <= ma(20, i)) && price > ma20
-  const rising = ma60 >= ma(60, 5)
-  const trend = ma20 > ma60 && rising
-  const rebound = price > ma20 && price > x.at(-2) && price > x.at(-4)
-  const risk = (price < ma60 && x.at(-2) < ma(60, 1)) || dd <= -15
-  const entry = trend && cross && dd > -4 && price <= ma20 * 1.06
+  const cross = [1, 2, 3].some((i) => !abovePrice(x.at(-1 - i), ma(20, i))) && abovePrice(price, ma20)
+  const rising = !abovePrice(ma(60, 5), ma60)
+  const trend = abovePrice(ma20, ma60) && rising
+  const rebound = abovePrice(price, ma20) && abovePrice(price, x.at(-2)) && abovePrice(price, x.at(-4))
+  const risk = (abovePrice(ma60, price) && abovePrice(ma(60, 1), x.at(-2))) || dd <= -15
+  const entry = trend && cross && dd > -4 && !abovePrice(price, ma20 * 1.06)
   const add = trend && dd <= -4 && dd > -12 && rebound
   return { ma20, ma60, price, dd, risk, trend, entry, add }
 }

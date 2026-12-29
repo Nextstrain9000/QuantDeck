@@ -1,3 +1,5 @@
+import { entryLines, pinLines, wantsTiming } from './decision-context.mjs'
+import { decisionSections } from './decision-text.mjs'
 import { nextScenarios } from './accounting.mjs'
 import { ticker } from './symbol.mjs'
 
@@ -96,8 +98,20 @@ export function describeStudy(question, d, study, tracking) {
     section('先核对公告', ['公告的利润数字与财报接口存在差异，先核实原文，暂不按这一项判断。'])
   if (t.state === 'paused') section('暂停判断', t.reasons)
   const history = /回测|历史|复盘|相似|类似走势|形态|后来/.test(question)
-  const timing = /建仓|补仓|加仓|入场|时点|买点|均线/.test(question)
+  const timing = wantsTiming(question)
+  if (study.capLine) section('观察价假设', [study.capLine])
+  if (study.pin) section('定点追踪', pinLines(study.pin))
+  const decision =
+    study.entry || (timing && study.conditions?.[/加仓|补仓|回撤企稳/.test(question) ? 'add' : 'entry'])
+  if (decision) section('入场观察', entryLines(decision))
   if (history) section('历史对照', historyText(study.review, question))
+  for (const [title, lines] of decisionSections(study)) {
+    if (title === '跨期策略核验' && !/策略|持仓|排名|回测|买|入场|建仓|补仓|加仓|投资/.test(question))
+      continue
+    if (title === '当前价格需要什么业绩' && history && !/估值|价格|盈利|利润|市盈率/.test(question))
+      continue
+    section(title, lines)
+  }
   if (timing && t.ma20) {
     const l = d.levels
     section('当前条件 · ' + t.label, [
@@ -112,7 +126,7 @@ export function describeStudy(question, d, study, tracking) {
         '。',
       ...t.reasons.slice(0, 2),
     ])
-    if (l)
+    if (l && !decision)
       section('下个观察日', [
         '超过 ' +
           l.next20.value +

@@ -84,6 +84,8 @@ type Timing = {
   reasons: string[]
 }
 export type Dossier = {
+  anchor?: import('./decisionData').PriceAnchor
+  currency?: string
   bridge: ReturnType<typeof earningsBridge>
   levels: ReturnType<typeof levels>
   valuation: ReturnType<typeof valuationLens>
@@ -635,6 +637,14 @@ export async function buildContext(
   const explicit = JSON.parse(raw || '{}')
   const last = JSON.parse(previous || '{}')
   const code = focusCode(message)
+  if (explicit.lab) return JSON.stringify({ lab: explicit.lab })
+  if (
+    !raw &&
+    !last.dossier &&
+    (!code || code === 'sh510300') &&
+    (last.lab || /策略验证|质量动量|策略回放|扣.*成本.*(等权|策略)|QD-QVM-01/i.test(message))
+  )
+    return JSON.stringify({ lab: last.lab || (await api('lab/brief')) })
   let target =
     focusOf(explicit) ||
     explicit.event?.evidence?.symbol ||
@@ -661,6 +671,13 @@ export async function buildContext(
     if (d.symbol !== target) throw Error('标的资料不一致，请重新选择')
     return JSON.stringify({
       dossier: { ...d, reports: d.reports.slice(0, 3) },
+      entryOptions:
+        explicit.entryOptions ??
+        (target === last.dossier?.symbol && !explicit.event ? last.entryOptions : undefined),
+      customHurdle:
+        explicit.customHurdle ??
+        (target === last.dossier?.symbol && !explicit.event ? last.customHurdle : undefined),
+      point: explicit.point,
       tracking: explicit.tracking || (target === last.dossier?.symbol ? last.tracking : undefined),
       event: explicit.event || (target === last.dossier?.symbol ? last.event : undefined),
       grades: explicit.grades,

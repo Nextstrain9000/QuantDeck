@@ -1,3 +1,6 @@
+import { entryBrief } from './decision-context.mjs'
+import { valuationBrief } from './expectations.mjs'
+import { styleBrief } from './style-analysis.mjs'
 import { compactPositions } from './positions.mjs'
 // All empirical claims here are computed before any model is contacted.
 const pct = (n) => (n > 0 ? '+' : '') + n.toFixed(2) + '%'
@@ -214,6 +217,12 @@ export function modelReview(study, deep = false) {
   for (const k of ['supporting', 'opposing', 'next', 'caveats'])
     notes[k] = outline[k].slice(0, deep ? 6 : 3)
   return {
+    entryPlan: entryBrief(study),
+    priceCeilingAssumptions: study.capLine,
+    point: study.pin,
+    reverseValuation: study.lens ? valuationBrief(study.lens) : undefined,
+    styleCheck: study.style ? styleBrief(study.style) : undefined,
+    strategyReview: study.strategy || undefined,
     disclosedPositions: compactPositions(study.positions),
     fiscalConsistency: archive
       ? {

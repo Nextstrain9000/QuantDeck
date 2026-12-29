@@ -1,3 +1,6 @@
+import { beginPin, pinSchema, pinService, togglePin } from './pins.mjs'
+import { study } from './study.mjs'
+import { evidencePoint, evidenceChanges, watchText } from '../shared/decision-watch.mjs'
 import { alertMaterial } from '../shared/conversations.mjs'
 import { deviceInfo } from './device.mjs'
 import { briefing, due } from './briefing.mjs'
@@ -30,6 +33,7 @@ export const initial = () => ({
   ],
   alerts: [],
   smart: [],
+  pins: [],
   automatedAI: false,
   daily: false,
   lastDaily: '',
@@ -112,6 +116,7 @@ const symbol = z
   .max(16)
   .refine((v) => norm(v) === v)
 const edit = z.discriminatedUnion('type', [
+  pinSchema(symbol),
   z.object({ type: z.literal('smart'), symbol }),
   z.object({ type: z.literal('daily'), enabled: z.boolean() }),
   z.object({
@@ -156,12 +161,12 @@ const edit = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('remove'),
-    list: z.enum(['alerts', 'feeds', 'subscriptions', 'smart']),
+    list: z.enum(['alerts', 'feeds', 'subscriptions', 'smart', 'pins']),
     id: z.string(),
   }),
   z.object({
     type: z.literal('switch'),
-    list: z.enum(['alerts', 'feeds', 'subscriptions', 'smart']),
+    list: z.enum(['alerts', 'feeds', 'subscriptions', 'smart', 'pins']),
     id: z.string(),
     enabled: z.boolean(),
   }),
@@ -190,9 +195,13 @@ export async function change(body) {
       db.autoDeviceId = a.enabled ? a.deviceId : undefined
       db.automatedAI = a.enabled
       break
+    case 'pin':
+      await beginPin(db, a)
+      break
     case 'smart': {
       const d = await research(s)
       if (d.fund?.cash) throw Error('货币基金不适用均线提醒')
+      const evidence = await observe(d)
       if (db.smart.length >= 20) throw Error('最多监测 20 个标的')
       if (db.smart.some((r) => r.symbol === s)) throw Error('已监测此标的')
       db.smart.push({
@@ -202,6 +211,7 @@ export async function change(body) {
         enabled: true,
         checked: Date.now(),
         snapshot: nextState(d),
+        evidence,
         review: createReview(d, benchmarkFor(s, d.fund)),
       })
       break
@@ -272,11 +282,13 @@ export async function change(body) {
     case 'switch': {
       const item = db[a.list].find((v) => (v.id ?? v.url) === a.id)
       if (!item) throw Error('未找到该项，请刷新')
+      if (a.list === 'pins') togglePin(item, a.enabled)
       if (a.list === 'alerts') item.hit = false
       if (a.list === 'subscriptions' && a.enabled && !item.enabled) item.scanned = 0
       if (a.list === 'smart' && a.enabled && !item.enabled) {
         item.checked = 0
         item.snapshot = null
+        item.evidence = null
       }
       item.enabled = a.enabled
       break
@@ -287,9 +299,21 @@ export async function change(body) {
   }
   save()
 }
+export const checkPins = pinService(db, event, save)
 let lastAttempt = 0
 let pending
 let checkingSmart = false
+async function observe(d) {
+  if (!d.fund && !d.reports?.length) return null
+  try {
+    const data = await study(d.symbol)
+    if (data.symbol !== d.symbol || data.date !== d.timing.date || data.report !== d.reports[0]?.period)
+      return null
+    return evidencePoint(d, data)
+  } catch {
+    return null
+  }
+}
 export async function checkSmart(force = false) {
   if (checkingSmart) return
   checkingSmart = true
@@ -342,6 +366,21 @@ export async function checkSmart(force = false) {
           }
         }
         const diff = changes(rule.snapshot, current)
+        const past = rule.evidence
+        const extra =
+          current.state !== 'paused' &&
+          (!past ||
+            past.date !== current.date ||
+            (current.period && past.value?.period !== current.period) ||
+            force)
+            ? await observe(d)
+            : null
+        if (!rule.enabled || !db.smart.includes(rule)) continue
+        if (extra) {
+          const change = evidenceChanges(past, extra)
+          rule.evidence = change.saved
+          diff.push(...change.changes)
+        }
         if (diff.length) {
           if (rule.review) {
             rule.review.changes = [
@@ -356,12 +395,14 @@ export async function checkSmart(force = false) {
             ...t.reasons,
             t.ma20 ? 'MA20 ' + t.ma20 + ' · MA60 ' + t.ma60 + ' · 回撤 ' + t.dd + '%' : '',
             ...d.notes.slice(0, 2),
+            ...watchText(rule.evidence),
             d.team?.current.team,
           ].filter(Boolean)
           event(rule.name + ' · ' + diff.join(' / '), info.join('　'), {
             symbol: d.symbol,
             previous: rule.snapshot,
             changed: diff,
+            checks: rule.evidence,
             timing: t,
             fin: d.reports[0],
             peer: d.peer,

@@ -1,3 +1,5 @@
+import { watchText } from '../shared/decision-watch.mjs'
+import { PinBook } from './PinBook'
 import { FollowUp } from './FollowUp'
 import { Connections } from './Connections'
 import { useState, useEffect } from 'react'
@@ -38,6 +40,7 @@ export function Alerts() {
   }
   return (
     <>
+      <PinBook />
       <Panel
         title="智能监测"
         actions={
@@ -119,6 +122,12 @@ export function Alerts() {
                 </Icon>
               </div>
             </div>
+            {r.enabled &&
+              watchText(r.evidence).map((line: string) => (
+                <p className="decision-watch-text" key={line}>
+                  {line}
+                </p>
+              ))}
             <FollowUp rule={r} />
           </div>
         ))}

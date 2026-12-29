@@ -1,4 +1,4 @@
-const cacheName = 'quantdeck-v4'
+const cacheName = 'quantdeck-v5'
 self.addEventListener('install', (event) =>
   event.waitUntil(
     caches
@@ -35,7 +35,7 @@ self.addEventListener('fetch', (e) => {
         }
         return r
       } catch {
-        return (await caches.match(e.request)) || (await caches.match('/')) || Response.error()
+        return (await caches.match(e.request)) || (e.request.mode === 'navigate' && (await caches.match('/'))) || Response.error()
       }
     })(),
   )

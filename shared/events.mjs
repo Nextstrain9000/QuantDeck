@@ -1,5 +1,5 @@
 import { avg, stats } from './engine.mjs'
-import { median, priceConditions } from './insight.mjs'
+import { median, priceConditions, abovePrice } from './insight.mjs'
 
 const rounded = (x) => (Number.isFinite(x) ? Number(x.toFixed(3)) : null)
 const change = (end, start) => (end / start - 1) * 100
@@ -24,8 +24,8 @@ export function regime(bars, i = bars.length - 1) {
   const last = bars[i].price
   const mean20 = avgAt(i, 20),
     mean60 = avgAt(i, 60)
-  const trend = mean20 > mean60 && mean60 >= avgAt(i - 5, 60)
-  const above = last > mean20
+  const trend = abovePrice(mean20, mean60) && !abovePrice(avgAt(i - 5, 60), mean60)
+  const above = abovePrice(last, mean20)
   const dd = Number(change(last, Math.max(...bars.slice(i - 59, i + 1).map((b) => b.price))).toFixed(4))
   const depth = dd > -4 ? 0 : dd > -12 ? 1 : 2
   return {

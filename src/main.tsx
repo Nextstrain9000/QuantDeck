@@ -1,3 +1,5 @@
+import { ChartNoAxesCombined } from 'lucide-react'
+import { describeLab } from '../shared/lab/brief.mjs'
 import { relativeMultiple } from '../shared/interpret.mjs'
 import { worstText } from '../shared/factors.mjs'
 import { screenExplanation } from '../shared/selection.mjs'
@@ -53,10 +55,19 @@ import {
   type AI,
   type Bar,
 } from './data'
+const Strategy=React.lazy(async()=>{
+ try{
+  const section=await import('./Strategy')
+  return {default:section.Strategy}
+ }catch{
+  return {default:()=> <Empty>策略模块暂时无法读取，请检查连接后刷新页面。</Empty>}
+ }
+})
 const pages = [
   { id: 'home', name: '股票优选', icon: Compass, view: Discover, group: '发现机会' },
   { id: 'funds', name: '基金优选', icon: Layers3, view: Discover },
   { id: 'compare', name: '标的对比', icon: GitCompareArrows, view: Compare },
+  { id: 'lab', name: '策略验证', icon: ChartNoAxesCombined, view: Strategy },
   { id: 'watch', name: '自选行情', icon: ChartCandlestick, view: Markets, group: '投研工具' },
   { id: 'fund', name: '基金查询', icon: FlaskConical, view: Funds },
   { id: 'ai', name: 'AI 投研助手', icon: Sparkles, view: Assistant },
@@ -79,6 +90,7 @@ function localSummary(question: string, context: string) {
     return '夏普比率衡量每单位波动对应的超额收益，索提诺比率只计入低于目标的波动。最大回撤记录从历史峰值到随后低点的跌幅。估算采用 2% 年无风险利率。短期年化和近零波动可能产生极值。'
   if (!context) return '请先在系统设置连接模型，或附带榜单数据查看指标摘要。'
   const d = JSON.parse(context)
+  if (d.lab) return describeLab(d.lab)
   if (d.event)
     return '提醒复核 · ' + d.event.title + '\n' + d.event.body + '\n请用最新披露和行情核验原条件。'
   if (d.dossier) return localInsight(d.dossier)
@@ -613,7 +625,7 @@ function App() {
             <div className="serverStatus">
               <i className={online ? '' : 'offline'} />
               <span>{online ? '服务在线' : '服务离线'}</span>
-              <small>v0.4.0</small>
+              <small>v0.5.0</small>
             </div>
           </div>
         </aside>
@@ -703,21 +715,25 @@ function App() {
               </div>
             </div>
             {!online && <div className="notice">当前服务离线，数据不会更新。</div>}
-            <View key={page + (page === 'fund' ? symbol : '')} />
+            <React.Suspense fallback={<Empty busy>正在读取页面…</Empty>}>
+              <View key={page + (page === 'fund' ? symbol : '')} />
+            </React.Suspense>
             <footer>外部行情可能延迟 · 历史回报不代表未来表现 · 仅供研究，不构成投资建议</footer>
           </main>
         </div>
         <div className="mobileBar">
-          {[pages[0], pages[1], pages[2], pages[3], pages[5]].map((item) => (
-            <button
-              key={item.id}
-              className={item.id === page ? 'active' : ''}
-              onClick={() => setPage(item.id)}
-            >
-              <item.icon />
-              {item.id === 'ai' ? 'AI 助手' : item.id === 'compare' ? '对比' : item.name.slice(0, 2)}
-            </button>
-          ))}
+          {pages
+            .filter((p) => ['home', 'funds', 'lab', 'watch', 'ai'].includes(p.id))
+            .map((item) => (
+              <button
+                key={item.id}
+                className={item.id === page ? 'active' : ''}
+                onClick={() => setPage(item.id)}
+              >
+                <item.icon />
+                {item.id === 'ai' ? 'AI 助手' : item.id === 'compare' ? '对比' : item.name.slice(0, 2)}
+              </button>
+            ))}
         </div>
         {dialog && (dialog.type === 'stock' ? <Stock s={dialog.s!} /> : <Dialogs d={dialog} />)}
         {studio.open && <ReadingSheet />}

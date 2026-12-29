@@ -1,5 +1,6 @@
 import { memo, agentHeaders } from './network.mjs'
 import { extendedFundHistory, yahooCode, parseYahoo, completed, history } from './markets.mjs'
+import { waitingStudy } from '../shared/waiting.mjs'
 import { eventStudy, relativeRisk, regime } from '../shared/events.mjs'
 
 export function benchmarkFor(symbol, fund) {
@@ -61,6 +62,7 @@ export async function historyReview(d, bars) {
   if (!study) return null
   return {
     ...study,
+    waiting: waitingStudy(data, stop),
     source: data.at(-1).source || '天天基金',
     reference: index.length ? bench.name : null,
     benchmarkSource: index.at(-1)?.source || null,

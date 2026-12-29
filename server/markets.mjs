@@ -150,6 +150,7 @@ export function parseYahoo(d) {
     bars.push({
       date,
       price: price(close),
+      rawClose: Number(close.toFixed(5)),
       open: price(q.open[i]),
       high: price(q.high[i]),
       low: price(q.low[i]),

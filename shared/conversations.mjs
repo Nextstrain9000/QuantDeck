@@ -104,18 +104,26 @@ export function requestText(question, content, history, quick) {
       d.估值对照 = relativeMultiple(d).statement
       delete d.peer.discount
     }
+    delete d.anchor
+    delete obj.customHurdle
+    delete obj.entryOptions
+    delete obj.point
+    const plan = obj.verification?.entryPlan
     obj.ruleBook = {
-      nextScenario: /建仓|补仓|加仓|入场|推演|均线|时点/.test(question)
-        ? nextScenarios(
-            d.levels,
-            d.timing?.financeOK,
-            !!obj.verification?.filing?.check?.discrepancies?.length,
-          )?.description
-        : undefined,
+      nextScenario:
+        !plan && /建仓|补仓|加仓|入场|推演|均线|时点/.test(question)
+          ? nextScenarios(
+              d.levels,
+              d.timing?.financeOK,
+              !!obj.verification?.filing?.check?.discrepancies?.length,
+            )?.description
+          : undefined,
       conclusion: d.timing?.label,
       finance: d.timing?.eligibility,
       priceChecks: d.timing?.checks,
-      note: '只有此处的财务与价格规则是硬性条件。营收同比、单季趋势、过去同类形态和情景假设是研究线索，不是额外门槛。财务门槛均看最新累计报表。财务、价格、基金申购检查需同时成立。严格保留当前程序结论。',
+      note: plan
+        ? '定点追踪的 entryPlan 是本轮优先条件。即使基础行情形态满足，也不得越过滚动扣非、经营现金流、公告与申购风险或价格上限。注意历史等待比较未使用这些约束。'
+        : '只有此处的财务与价格规则是硬性条件。营收同比、单季趋势、过去同类形态和情景假设是研究线索，不是额外门槛。财务门槛均看最新累计报表。财务、价格、基金申购检查需同时成立。严格保留当前程序结论。',
     }
     d.timing = { ...d.timing, checks: undefined, eligibility: undefined }
     if (d.levels)
@@ -150,6 +158,22 @@ export function requestText(question, content, history, quick) {
       }
     if (obj.tracking?.changes) obj.tracking.changes = obj.tracking.changes.slice(0, 2)
     if (d?.team) d.team.prior = []
+    material = JSON.stringify(obj)
+  }
+  if (material.length > 10600 && obj.verification) {
+    const v = obj.verification
+    if (v.analog) {
+      v.analog.window = v.analog.window.filter((w) => w.days === 20)
+      delete v.analog.relativeRisk
+      delete v.analog.currentTeamRisk
+    }
+    if (v.evidence)
+      for (const k of ['supporting', 'opposing', 'next', 'caveats'])
+        v.evidence[k] = v.evidence[k]?.slice(0, 2)
+    if (d?.team) {
+      delete d.team.notes
+      delete d.team.comparison
+    }
     material = JSON.stringify(obj)
   }
   if (material.length > 10600) throw Error('研究资料过长，请缩小对比范围')
@@ -234,6 +258,7 @@ export function alertMaterial(title, body, evidence) {
     for (const k of [
       'date',
       'changed',
+      'checks',
       'timing',
       'fin',
       'previous',

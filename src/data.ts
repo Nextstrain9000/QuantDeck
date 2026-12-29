@@ -33,6 +33,7 @@ export type Series = Record<string, Bar[]>
 export type Article = { title: string; source: string; time: number; url: string; intro: string }
 export type Workspace = {
   watch: string[]
+  pins: import('./decisionData').Pin[]
   daily: boolean
   lastDaily?: string
   automatedAI: boolean
@@ -46,6 +47,7 @@ export type Workspace = {
     checked: number
     error?: string
     snapshot?: ReturnType<typeof facts>
+    evidence?: ReturnType<typeof import('../shared/decision-watch.mjs').evidencePoint>
     review?: {
       created: string
       start?: string

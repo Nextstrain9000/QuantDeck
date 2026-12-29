@@ -2,7 +2,7 @@ import https from 'node:https'
 import { lookup } from 'node:dns/promises'
 import ipaddr from 'ipaddr.js'
 
-export const agentHeaders = { 'User-Agent': 'Mozilla/5.0 QuantDeck/0.4', Accept: '*/*' }
+export const agentHeaders = { 'User-Agent': 'Mozilla/5.0 QuantDeck/0.5', Accept: '*/*' }
 export async function get(url, encoding = 'utf-8') {
   const r = await fetch(url, {
     headers: agentHeaders,
