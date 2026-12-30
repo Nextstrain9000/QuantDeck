@@ -5,7 +5,7 @@ import { Button, useApp } from './ui'
 import { fmt, csv } from './data'
 import type { Lens, Style, StrategyCheck, Proposal, CapInput } from './decisionData'
 import { ProofStats, percent, spread } from './EntryPlan'
-import type { Dossier } from './Insights'
+import type { Dossier } from './research/types'
 
 const money = (n: number | null) => (n == null ? '—' : fmt(n / 1e8) + ' 亿')
 export function ValuationStudy({

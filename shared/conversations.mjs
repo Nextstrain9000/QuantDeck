@@ -105,6 +105,8 @@ export function requestText(question, content, history, quick) {
       d.估值对照 = relativeMultiple(d).statement
       delete d.peer.discount
     }
+    // Trim only the outbound copy, after complete financial and filing checks.
+    if (Array.isArray(d.reports)) d.reports = d.reports.slice(0, 3)
     delete d.anchor
     delete obj.customHurdle
     delete obj.entryOptions
@@ -115,7 +117,11 @@ export function requestText(question, content, history, quick) {
         !plan && /建仓|补仓|加仓|入场|推演|均线|时点/.test(question)
           ? nextScenarios(d.levels, d.timing?.financeOK, conflict(obj.verification))?.description
           : undefined,
-      conclusion: conflict(obj.verification) ? '公告冲突或日期未对齐，暂停判断' : d.timing?.label,
+      conclusion: conflict(obj.verification)
+        ? '公告冲突或日期未对齐，暂停判断'
+        : obj.verification?.incomplete
+          ? '资料不完整，暂停判断'
+          : plan?.current || d.timing?.label,
       finance: d.timing?.eligibility,
       priceChecks: d.timing?.checks,
       note: conflict(obj.verification)

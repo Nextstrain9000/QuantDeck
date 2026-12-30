@@ -1,7 +1,7 @@
-import { fiscalKey } from '../shared/proof.mjs'
+import { snapshotKey, requireStudy } from '../shared/research/snapshot.mjs'
 import type { Positions } from './Positions'
 import { api } from './data'
-import type { Dossier } from './Insights'
+import type { Dossier } from './research/types'
 import { evaluateCase } from '../shared/evidence.mjs'
 type Row = {
   date: string
@@ -118,6 +118,7 @@ export type ProfitProof = {
 export type Study = {
   proof?: ProfitProof | null
   fiscalKey?: string
+  snapshot?: string
   conditions?: Record<import('./decisionData').EvidenceRule, import('./decisionData').PinView>
   strategy?: import('./decisionData').StrategyCheck | null
   lens?: import('./decisionData').Lens | null
@@ -139,23 +140,13 @@ export type Study = {
   partial?: boolean
 }
 const cache = new Map<string, { time: number; value: Promise<Study> }>()
+
 export async function readStudy(d: Dossier) {
-  const key = [d.symbol, d.timing.date, d.timing.state, d.reports[0]?.period, fiscalKey(d.reports)].join(
-    '/',
-  )
+  const key = snapshotKey(d)
   const saved = cache.get(key)
   if (saved && Date.now() - saved.time < 180000) return saved.value
   const value = api<Study>('study/' + encodeURIComponent(d.symbol))
-    .then((study) => {
-      if (
-        study.symbol !== d.symbol ||
-        study.date !== d.timing.date ||
-        study.report !== d.reports[0]?.period ||
-        (study.fiscalKey != null && study.fiscalKey !== fiscalKey(d.reports))
-      )
-        throw Error('资料日期发生变化，请重新打开标的')
-      return study
-    })
+    .then((study): Study => requireStudy(d, study))
     .catch((e) => {
       cache.delete(key)
       throw e

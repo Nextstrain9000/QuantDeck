@@ -1,3 +1,4 @@
+import { studyMatches } from './research/snapshot.mjs'
 import { conflict, proofLabel } from './proof.mjs'
 import { abovePrice, priceConditions, purchaseClass } from './insight.mjs'
 import { validSeries } from './events.mjs'
@@ -206,11 +207,7 @@ export function entryDecision(d, study, options = {}) {
   )
     return stopped('收盘或净值数据不足、滞后或中断')
   if (!a.validQuote || a.noTrade) return stopped('同日价格无法核对或无成交')
-  if (
-    study &&
-    (study.date !== t.date || study.symbol !== d.symbol || study.report !== d.reports[0]?.period)
-  )
-    return stopped('研究对象或报告期发生变化')
+  if (study && !studyMatches(d, study)) return stopped('研究对象或报告期发生变化')
   const issues = [],
     notes = []
   const c = a.conditions

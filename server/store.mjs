@@ -1,3 +1,4 @@
+import { studyMatches } from '../shared/research/snapshot.mjs'
 import { nativeAlert, nativeInfo } from './native-alerts.mjs'
 import { beginPin, pinSchema, pinService, togglePin } from './pins.mjs'
 import { study } from './study.mjs'
@@ -324,8 +325,7 @@ async function observe(d) {
   if (!d.fund && !d.reports?.length) return null
   try {
     const data = await study(d.symbol)
-    if (data.symbol !== d.symbol || data.date !== d.timing.date || data.report !== d.reports[0]?.period)
-      return null
+    if (!studyMatches(d, data)) return null
     return evidencePoint(d, data)
   } catch {
     return null

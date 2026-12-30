@@ -19,7 +19,7 @@ import {
   Waypoints,
 } from 'lucide-react'
 import { fmt, pct, csv, color } from './data'
-import type { Dossier } from './Insights'
+import type { Dossier } from './research/types'
 import { readStudy, type Study, type Review } from './studyData'
 import { testMove, nextScenarios } from '../shared/accounting.mjs'
 

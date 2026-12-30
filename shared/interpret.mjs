@@ -254,7 +254,7 @@ export function describeStudy(question, d, study, tracking) {
 
 // These checks are deliberately narrow. Only compare explicitly labelled
 // numerical claims, in the same period and unit. Do not score free text.
-export function answerWarnings(text, d) {
+export function answerWarnings(text, d, study) {
   const warnings = []
   if (!text.includes(d.name) && !text.toLowerCase().includes(ticker(d.symbol).toLowerCase()))
     warnings.push('回答未写明当前标的，请核对是否与 ' + d.name + ' 相关。')
@@ -262,12 +262,19 @@ export function answerWarnings(text, d) {
   if (stamp && stamp !== d.timing.date)
     warnings.push('回答中的观察日不同于程序所用行情日 ' + d.timing.date + '。')
   if (
-    ['wait', 'risk', 'paused'].includes(d.timing.state) &&
+    (conflict(study) ||
+      study?.partial ||
+      ['blocked', 'paused', 'price', 'watch'].includes(study?.entry?.state) ||
+      ['wait', 'risk', 'paused'].includes(d.timing.state)) &&
     /(?:建议|应当|可以|适合|应该)(?:现在|立即|直接|马上|当前|立刻)(?:买入|建仓|加仓|补仓)/.test(
       text.replace(/(?:不|未|没有)(?:建议|应当|可以|适合|应该)/g, ''),
     )
   )
-    warnings.push('回答含有与当前规则冲突的操作表述，程序状态为' + d.timing.label + '。')
+    warnings.push(
+      '回答含有与当前规则冲突的操作表述，程序状态为' +
+        (conflict(study) || study?.partial ? '暂停判断' : study?.entry?.label || d.timing.label) +
+        '。',
+    )
   if (!d.bridge || !d.reports[0]) return warnings
   const pattern =
     /(累计|单季|滚动四季|TTM)\s*(扣非|归母)(?:净利(?:润)?)?[为是约\s：:]*(亏损)?\s*([+\-−]?[\d,]+(?:\.\d+)?)\s*(亿元|万元|元)/gi

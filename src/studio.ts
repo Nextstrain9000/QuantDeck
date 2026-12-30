@@ -5,12 +5,14 @@ import {
   drawdownWarnings,
   multipleWarnings,
 } from '../shared/interpret.mjs'
+import { conflict, proofLabel } from '../shared/proof.mjs'
 import { readStudy, partialStudy, type Study } from './studyData'
-import { decisionContext } from '../shared/decision-context.mjs'
-import { modelReview } from '../shared/evidence.mjs'
+import { prepareResearch } from '../shared/research/context.mjs'
+import { StudyChanged } from '../shared/research/snapshot.mjs'
 import { useState, useRef } from 'react'
 import { request, err, type AI, type Quotes, type Workspace } from './data'
-import { buildContext, type Dossier, type Peer } from './Insights'
+import { buildContext } from './research/context'
+import type { Dossier, Peer } from './research/types'
 import { focusOf, mentions, requestText, identify, recentTurns } from '../shared/conversations.mjs'
 
 export type Candidate = {
@@ -270,17 +272,28 @@ export function useStudio(
         refresh()
         output.dossier = d
         const initialStudy = await cancellable(
-          readStudy(d).catch(() => partialStudy(d)),
+          readStudy(d).catch((error) => {
+            if (error instanceof StudyChanged) throw error
+            if (ev.customHurdle || ev.entryOptions?.assumptions)
+              throw Error('估值资料未就绪，已停止提交。请稍后重试。')
+            return partialStudy(d)
+          }),
           ctrl.signal,
         )
         ctrl.signal.throwIfAborted()
-        const study = decisionContext(d, initialStudy, message, ev, db.pins || [])
+        const { study, material } = prepareResearch(
+          ev,
+          initialStudy,
+          message,
+          db.pins || [],
+          mode === 'deep' || /历史|复盘|回测|相似/.test(message),
+        )
         if (study.entry) output.label = identify(d.symbol, d.name) + '　' + study.entry.label
+        if (conflict(study)) output.label = identify(d.symbol, d.name) + '　先核对公告'
+        if (study.proof) output.basis += '\n' + proofLabel(study.proof)
+        if (study.partial) output.warnings = ['未能加载完整公告和历史核验，暂不判断入场条件。']
         output.study = study
-        content = JSON.stringify({
-          ...ev,
-          verification: modelReview(study, mode === 'deep' || /历史|复盘|回测|相似/.test(message)),
-        })
+        content = material
       } else if (ev.lab) {
         output.label =
           (ev.lab.forward?.id || (ev.lab.focus === 'waiting' && ev.lab.waiting?.id) || ev.lab.rule) +
@@ -303,7 +316,10 @@ export function useStudio(
       else if (ev.quotes?.length) output.label = '自选行情 · ' + ev.quotes.length + ' 个标的'
       if (!model) {
         if (missingKey && mode !== 'local')
-          output.warnings = ['临时密钥已清除，本次仅显示本地摘要。可在系统设置重新填写。']
+          output.warnings = [
+            ...(output.warnings || []),
+            '临时密钥已清除，本次仅显示本地摘要。可在系统设置重新填写。',
+          ]
         const study = output.study
         output.text =
           study && d ? describeStudy(message, d, study, ev.tracking) : localSummary(message, content)
@@ -332,7 +348,8 @@ export function useStudio(
       )
       if (d)
         output.warnings = [
-          ...answerWarnings(output.text, d),
+          ...(output.warnings || []),
+          ...answerWarnings(output.text, d, output.study),
           ...multipleWarnings(output.text, [d]),
           ...drawdownWarnings(output.text, [
             { name: d.name, symbol: d.symbol, near: { drawdown60: d.timing.dd } },

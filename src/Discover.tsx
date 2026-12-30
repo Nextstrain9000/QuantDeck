@@ -1,5 +1,6 @@
 import { useOverlap, PositionCompare } from './Positions'
-import { Scorecard, auditBrief, type Audit, type Stability } from './Scorecard'
+import { Scorecard } from './Scorecard'
+import { auditBrief, type Audit, type Stability } from './research/audit'
 import { sensitivity, drivers } from '../shared/factors.mjs'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import {
@@ -35,7 +36,7 @@ import {
   windowBars,
 } from '../shared/rank.mjs'
 import { purchaseClass, diversify, themes } from '../shared/insight.mjs'
-import type { Financial, Peer } from './Insights'
+import type { Financial, Peer } from './research/types'
 import { stats } from '../shared/engine.mjs'
 import { ticker } from '../shared/symbol.mjs'
 import { api, pct, fmt, color, stamp, err, csv, changeSeries, type Bar } from './data'
@@ -270,19 +271,17 @@ export function Discover() {
             available: ordered.length,
             unit: '收益、波动、回撤和趋势为百分点，综合分为样本内百分位加权',
             rankTest: auditBrief(batch.audit, mode),
-            candidates: ordered
-              .slice(0, 6)
-              .map((r) => ({
-                ...briefRow(r),
-                adjustedCNY: r.fin?.adjusted,
-                stale: r.fin?.stale,
-                drivers: drivers(r, mode, scope),
-                stability: {
-                  ranks: book.get(r.symbol)?.ranks,
-                  top: book.get(r.symbol)?.top,
-                  total: book.size,
-                },
-              })),
+            candidates: ordered.slice(0, 6).map((r) => ({
+              ...briefRow(r),
+              adjustedCNY: r.fin?.adjusted,
+              stale: r.fin?.stale,
+              drivers: drivers(r, mode, scope),
+              stability: {
+                ranks: book.get(r.symbol)?.ranks,
+                top: book.get(r.symbol)?.top,
+                total: book.size,
+              },
+            })),
           })
         : '',
     [ordered, scope, period, mode, sort, asc, batch.busy, source, limits, spreadOn, batch.audit, book],

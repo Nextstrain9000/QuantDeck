@@ -230,6 +230,7 @@ export function modelReview(study, deep = false) {
   for (const k of ['supporting', 'opposing', 'next', 'caveats'])
     notes[k] = outline[k].slice(0, deep ? 6 : 3)
   return {
+    incomplete: study.partial || undefined,
     proof: proofBrief(study.proof),
     entryPlan: entryBrief(study),
     priceCeilingAssumptions: study.capLine,
