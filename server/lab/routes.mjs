@@ -2,7 +2,7 @@ import { labBrief } from '../../shared/lab/brief.mjs'
 import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
 import { norm } from '../../shared/symbol.mjs'
-import { labInfo, loadPacket, securityView } from './views.mjs'
+import { labInfo, loadPacket, securityView, clearPacketCache } from './views.mjs'
 import { forwardReport, lockForward } from './forward.mjs'
 import { labDir } from './archive.mjs'
 import { validDate } from './market.mjs'
@@ -15,6 +15,7 @@ function start() {
   status = { busy: true, phase: '准备核对交易日', done: 0, total: 1, started: Date.now() }
   const finish = (event) => {
     if (task !== worker) return
+    if (event.result) clearPacketCache()
     status = { busy: false, ...event, finished: Date.now() }
     task = null
   }

@@ -1,3 +1,5 @@
+import { verifyCutoffs } from './cutoff.mjs'
+import { resultId, verificationFor } from './verification.mjs'
 import { matchProtocol } from '../../shared/lab/match-protocol.mjs'
 import { timingProtocol } from '../../shared/lab/wait-protocol.mjs'
 import { timingTest } from '../../shared/lab/timing.mjs'
@@ -35,14 +37,8 @@ export function auditFile({ manifest, slices }, report) {
     drawdowns: Object.fromEntries(Object.entries(report.all.stats).map(([k, v]) => [k, v.drawdown])),
   }
 }
-function prepare(input, report, waiting) {
-  const { manifest, panel, slices } = input
-  const { results, ...summary } = report
-  const cases = caseFiles(input, results)
-  const levels = Object.fromEntries(
-    ['equal', 'tracker'].map((k) => [k, frictionLimit(panel, slices, report.check.stats[k].total)]),
-  )
-  const run = fingerprint({
+export function manifestId(manifest) {
+  return fingerprint({
     ...(manifest.engine ? { engine: manifest.engine } : {}),
     version: manifest.version,
     rule: manifest.rule,
@@ -50,6 +46,15 @@ function prepare(input, report, waiting) {
     date: manifest.date,
     hashes: Object.fromEntries(Object.entries(manifest.refs).map(([k, r]) => [k, r.hash])),
   })
+}
+function prepare(input, report, waiting) {
+  const { manifest, panel, slices } = input
+  const { results, ...summary } = report
+  const cases = caseFiles(input, results)
+  const levels = Object.fromEntries(
+    ['equal', 'tracker'].map((k) => [k, frictionLimit(panel, slices, report.check.stats[k].total)]),
+  )
+  const run = manifestId(manifest)
   const source = {
     ...panel.checks,
     objects: Object.keys(manifest.refs).length,
@@ -81,21 +86,32 @@ function prepare(input, report, waiting) {
   })
 }
 
-export function savePacket(directory, packet, manifest) {
+export function savePacket(directory, packet, manifest, verification) {
   const run = packet.summary.run
   if (!validDigest(run)) throw Error('研究编号不正确')
+  if (
+    !verification ||
+    manifestId(manifest) !== run ||
+    verification.run !== run ||
+    verification.result !== resultId(packet)
+  )
+    throw Error('缺少当前研究的复算记录')
   const dir = join(directory, 'runs', run)
-  if (!existsSync(join(dir, 'ready.json'))) {
+  const fresh = !existsSync(join(dir, 'ready.json'))
+  if (fresh) {
     atomic(dir, 'manifest.json', JSON.stringify(manifest))
     atomic(dir, 'results.json.gz', gzipSync(JSON.stringify(packet), { level: 6 }))
+  }
+  const saved = readObject(join(dir, 'results.json.gz'))
+  if (saved.summary.run !== run || resultId(saved) !== verification.result)
+    throw Error('同一版本的历史复算结果有变化，请检查原始归档')
+  atomic(dir, 'verification.json', JSON.stringify(verification))
+  if (fresh)
     atomic(
       dir,
       'ready.json',
-      JSON.stringify({ run, asOf: packet.summary.asOf, created: packet.summary.created }),
+      JSON.stringify({ run, asOf: saved.summary.asOf, created: saved.summary.created }),
     )
-  }
-  const saved = readObject(join(dir, 'results.json.gz'))
-  if (saved.summary.run !== run) throw Error('研究缓存异常')
   const current = join(directory, 'latest.json')
   if (!existsSync(current) || readObject(current).date <= packet.summary.asOf)
     atomic(directory, 'latest.json', JSON.stringify({ run, date: packet.summary.asOf }))
@@ -103,7 +119,9 @@ export function savePacket(directory, packet, manifest) {
 }
 export function readManifest(directory, run) {
   if (!validDigest(run)) throw Error('研究编号不正确')
-  return readObject(join(directory, 'runs', run, 'manifest.json'))
+  const manifest = readObject(join(directory, 'runs', run, 'manifest.json'))
+  if (manifestId(manifest) !== run) throw Error('研究清单与版本编号不符')
+  return manifest
 }
 export async function evaluate({
   dir = labDir(),
@@ -129,6 +147,17 @@ export async function evaluate({
   if (audit)
     writeFileSync(audit, JSON.stringify({ ...auditFile(input, report), waiting }), { mode: 0o600 })
   const packet = prepare(input, report, waiting)
+  let verification
+  if (save || reference) {
+    const checked = await verifyCutoffs(
+      raw,
+      input,
+      (n, total, mode) =>
+        onProgress(mode ? '逐日核对入场信号' : '逐月截断未来数据', n, total, packet.summary.asOf),
+      options.signal,
+    )
+    verification = verificationFor(packet, checked)
+  }
   onProgress('保存可复算研究', 2, 2, packet.summary.asOf)
   if (save && !options.frozen) {
     try {
@@ -139,7 +168,7 @@ export async function evaluate({
     }
   }
   options.signal?.throwIfAborted()
-  const result = save ? savePacket(dir, packet, input.manifest) : packet
+  const result = save && !options.frozen ? savePacket(dir, packet, input.manifest, verification) : packet
   // A replay or a historical download must never settle live observations.
   if (save && !options.frozen && !options.date) {
     try {
@@ -150,6 +179,12 @@ export async function evaluate({
       onProgress('前瞻目录暂不可用，已保留研究结果', 1, 1, '')
     }
   }
-  if (reference) writeFileSync(reference, gzipSync(JSON.stringify(result), { level: 9 }))
+  if (reference) {
+    writeFileSync(reference, gzipSync(JSON.stringify(result), { level: 9 }))
+    writeFileSync(
+      reference.replace(/(?:\.json\.gz)?$/, '-check.json'),
+      JSON.stringify(verification, null, 2) + '\n',
+    )
+  }
   return result.summary
 }

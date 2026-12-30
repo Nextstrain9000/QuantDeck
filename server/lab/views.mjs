@@ -1,3 +1,4 @@
+import { readVerification } from './verification.mjs'
 import { existsSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
@@ -7,6 +8,9 @@ import { protocol } from '../../shared/lab/protocol.mjs'
 
 const builtIn = fileURLToPath(new URL('reference.json.gz', import.meta.url))
 let cache
+export function clearPacketCache() {
+  cache = undefined
+}
 export function loadPacket(requested = null, dir = labDir()) {
   const index = join(dir, 'latest.json')
   const key = requested || (existsSync(index) ? readObject(index).run : 'reference')
@@ -21,10 +25,16 @@ export function loadPacket(requested = null, dir = labDir()) {
       !validDigest(data.summary.run)
     )
       throw Error('策略研究版本不兼容')
-    cache = { path, data }
+    const source = path === builtIn ? 'reference' : 'local'
+    const verification = readVerification({ ...data, source }, dir)
+    cache = { path, data, verification }
   }
   if (key !== 'reference' && key !== cache.data.summary.run) throw Error('所选研究版本不可用')
-  return { ...cache.data, source: path === builtIn ? 'reference' : 'local' }
+  return {
+    ...cache.data,
+    verification: cache.verification,
+    source: path === builtIn ? 'reference' : 'local',
+  }
 }
 export function outdated(date, now = Date.now()) {
   const elapsed = now - Date.parse(date + 'T15:00:00+08:00')
@@ -46,10 +56,11 @@ export function versions(dir = labDir()) {
     .slice(0, 30)
 }
 export function labInfo(run = null) {
-  const { summary, source, cases } = loadPacket(run)
+  const { summary, source, cases, verification } = loadPacket(run)
   return {
     ...summary,
     origin: source,
+    verification,
     stale: outdated(summary.asOf),
     dates: Object.keys(cases),
     versions: versions(),

@@ -76,6 +76,21 @@ export type Section = {
   years: { year: string; n: number; gains: PeerReturns }[]
 }
 export type Lab = {
+  verification?: {
+    version: number
+    run: string
+    asOf: string
+    months: number
+    observed: number
+    eligible: number
+    waitingMonths: number
+    pairs: number
+    skipped: number
+    entry: number
+    add: number
+    checkId: string
+    result: string
+  } | null
   waiting?: import('./WaitingTest').WaitingReport
   protocol: { id: string; hypothesis: string }
   origin: 'local' | 'reference'

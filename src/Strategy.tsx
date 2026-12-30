@@ -370,6 +370,36 @@ function Method({ info, change }: { info: Lab; change: (key: string) => void }) 
         {new Date(info.created).toLocaleString('zh-CN')}
       </p>
       <code>{info.run}</code>
+      {info.verification ? (
+        <div className="labCheck">
+          <div className="labBetween">
+            <h4>截断复算一致</h4>
+            <span>{info.verification.months} 个观察日</span>
+          </div>
+          <p>
+            逐期移除之后的行情、权益变动和成分调整，再算{' '}
+            {info.verification.observed.toLocaleString('zh-CN')} 条记录。通过资格筛选的{' '}
+            {info.verification.eligible.toLocaleString('zh-CN')} 条记录及其余剔除理由、排名和权重均一致。
+          </p>
+          <p>
+            在 {info.verification.waitingMonths} 个月的 {info.verification.pairs.toLocaleString('zh-CN')}{' '}
+            个可比样本中，逐日读入收盘价，首次触发日期与批量回测一致。另有 {info.verification.skipped}{' '}
+            个样本不具备起始条件。
+          </p>
+          <p>这项检查无法排除数据商事后修订。策略收益是否可靠，请看留后检验。</p>
+          <details>
+            <summary>复算记录与校验值</summary>
+            <p>逐期信号与触发日期</p>
+            <code>{info.verification.checkId}</code>
+            <p>策略结果与候选记录</p>
+            <code>{info.verification.result}</code>
+            <p>备有该版本完整行情归档时，可在源码目录运行</p>
+            <code>npm run verify:cutoff -- --run {info.run}</code>
+          </details>
+        </div>
+      ) : (
+        <p>旧版本尚无截断复算记录。请更新研究后查看。</p>
+      )}
       <div className="labTwo">
         <div>
           <h4>1　当时有哪些公司</h4>
@@ -629,7 +659,7 @@ export function Strategy() {
           <div className="labNotice">
             <p>
               首次更新会获取约 600 个证券及指数的多年数据，可能需要几分钟。资料保存在当前服务，本次不调用
-              AI。可中途停止后继续。
+              AI。会逐月截断复算，结果一致后才会更新。本次进度可以停止并保留。
             </p>
             <div className="labButtons">
               <Button onClick={() => toggle(false)}>取消</Button>

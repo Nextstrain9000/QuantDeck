@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "run": "7c24aade568ae94b8d5974896b7751c618f19eab6415baa66ee1acbe694c6345",
+  "asOf": "2026-12-29",
+  "months": 97,
+  "observed": 29100,
+  "eligible": 25065,
+  "waitingMonths": 95,
+  "pairs": 28412,
+  "skipped": 88,
+  "entry": 2932,
+  "add": 3060,
+  "results": [
+    {
+      "date": "2018-12-28",
+      "signal": "2363570497a334f11fe9108f45228d9f59eacba055bab8c4f1254a6b15ad7e98",
+      "timing": "8847d8fc48c7a7135c4a6d9d180c5f33770fc7132fdf2d14ed42a1361ef5f438"
+    },
+    {
+      "date": "2019-01-31",
+      "signal": "b93a18f8d8dae0c1159b1a61aedac3dfd0d5dd7026dc5b7c1ee36358fd54eaa9",
+      "timing": "f299b759c4456b77ca2dbb8d92f62bfce5b367497cd7963dcb69a928e97a721f"
+    },
+    {
+      "date": "2019-02-28",
+      "signal": "6f037f5f435291d645194fd7b475a4fb1bb19f0b282f19d5bf14bfbda7e0bb6f",
+      "timing": "e0c5043bbdfccfd8948b05894a4dfa398d94850ca22550a9fb4dfb851cca4113"
+    },
+    {
+      "date": "2019-03-29",
+      "signal": "5d3bd7ca5b82c69d184930f8c555ea14eb4d3b167e699ba569ab7c5355e50117",
+      "timing": "a856a25e5e29b743f250da35f94ac5b3c4f47b302dbb8c9cf7e0acf2f54e2e3c"
+    },
+    {
+      "date": "2019-04-30",
+      "signal": "185d885c9af1ce8c2f7ed2d2a0d7051ddacd8ba12cc98394e2afc7c300c65ce0",
+      "timing": "95af71fa8022b4becf098a7cf46f400850dfd7842065d44a83848ca224e0f6c8"
+    },
+    {
+      "date": "2019-05-31",
+      "signal": "de4a1735a20b81a5e9d3e02d59a8adfdfed473f68a84e9ea1ba748d390871956",
+      "timing": "054e592140200dda3422d9c913c88097ebbc90b9e37ac6065d4a61761780dfda"
+    },
+    {
+      "date": "2019-06-28",
+      "signal": "2da63513f18da80e0df7cf913d97bc3e3939929eb56c90e52283041c1fd8eeda",
+      "timing": "6810d486b61f89462667263063bb8e0a579f611824d8523206d974131f87eaf2"
+    },
+    {
+      "date": "2019-07-31",
+      "signal": "4c0f52309c1b77f7a8c7bf25522f7849c957228bea2eb7ebcb94cadedd768c24",
+      "timing": "e46d5b67d3ef26c1e5dbf396514b026a360136104ddbfc4bc70fee16fd439a13"
+    },
+    {
+      "date": "2019-08-30",
+      "signal": "ba1c9c7ea5993977102889152da1013ac1a7ab035fa47e8bece6212b553f7995",
+      "timing": "f761f63eb431e8d6a6dbed5893330dac9a43df52ad45287d6ddb68921d0eeac0"
+    },
+    {
+      "date": "2019-09-30",
+      "signal": "5cd540c6ee113007c6e242b41b31c397753989d056108f8848de1bb20432e430",
+      "timing": "a5227ef08371ead87cd61daeee0f5c64f4afa09ad8d2569eee5df481d25a98b4"
+    },
+    {
+      "date": "2019-10-31",
+      "signal": "6d30c17920c45e1e17ae3ce10ad8ebc49757f735e8051451f4be4f278df94143",
+      "timing": "97e610d5595f3ab27a79b3f23288c5ecb75198d0fdea6a8b876d0126e0e8e972"
+    },
+    {
+      "date": "2019-11-29",
+      "signal": "d663379e74d78d96057c7c5a4d3fb90fa8b07aaa6aa6ae8e267d7de64b93b21f",
+      "timing": "afd5b3af35720bd65d4a49456b4a400cac01250565df19cb4730d6a0c23e9ae5"
+    },
+    {
+      "date": "2019-12-31",
+      "signal": "7154259cf400a331a2b0a58195c63c26970d6f70c91946e96ab32ab7f5dc23a8",
+      "timing": "554116244b2d78a67d30dc1dd0b244b2fa0b6ab4f02c8ff4b0f5632523fc015d"
+    },
+    {
+      "date": "2020-01-23",
+      "signal": "6639a1100fdfc928b076a908392ae703283594ec48e40dd618d2094fd03e91a2",
+      "timing": "1f66b5555efd9d11e5ef7150f7a679c256b84d3bcfaa916e3baf9a45b4c59186"
+    },
+    {
+      "date": "2020-02-28",
+      "signal": "4c374415a39b20b0941da02a292c1013f4dacc44334b2595b30debf59afa9f4a",
+      "timing": "279c533b3f78f76f500d02da51af063f5cad5b3c5db5367c610cc24079081146"
+    },
+    {
+      "date": "2020-03-31",
+      "signal": "10ab7fb94c4e85f2946c75eb7bcb8688a4b480305f48433cd75c7adaa79b66fc",
+      "timing": "8efc690a8ab8dfc5796f49ba1ba104b81aac3c22e874447ea769c76792d8a7b8"
+    },
+    {
+      "date": "2020-04-30",
+      "signal": "3425e44e7c9e62e3cb4bbd74258bf6dcbf9c3ce2e996b87ea51cc0f5eea2cced",
+      "timing": "2df58d5c2ab67ed79c398466d3ccb1d10d73170bd58f69ddf4b6b974478e349d"
+    },
+    {
+      "date": "2020-05-29",
+      "signal": "16e1ac384a2b463783c17440646191b96002d9fad60f111b65abda5c0f094e40",
+      "timing": "9e55ad3ebc48bf60770a6e78ac5ef24a27dfd37208bdd3fc857c11e47ceac9d3"
+    },
+    {
+      "date": "2020-06-30",
+      "signal": "a6644d7311a38d7e952dedbaa5bb7e364b28f1f6bfafaed0ab8f697013335bf4",
+      "timing": "c0a4e179f752f136a71c0662f074a6209ccf2683cbe46c817661e119174a4b58"
+    },
+    {
+      "date": "2020-07-31",
+      "signal": "08e712eea1ba86adb51413e607def36cd911e4bc532ce2917a092ba3dadcabb2",
+      "timing": "48a3d7df293ef31cfc94cd76df01488a4d050dc4edcb3cad8c63b1d3c58bffa0"
+    },
+    {
+      "date": "2020-08-31",
+      "signal": "5d2d853ef26a26b1018a02f664918fc4656686bb4eb5827ca552acd2666cdcb8",
+      "timing": "d7d64d0b974c772697f7a2cca9b775b17edc969d9bc63e454996224a51de6317"
+    },
+    {
+      "date": "2020-09-30",
+      "signal": "bef60c573711422d689d4ba47ae1098f691432c77655bd95b80e64a09f0f2f54",
+      "timing": "3b97f75347938425df982ca8ec515f9ba03f6537600c92d193fd587557572ede"
+    },
+    {
+      "date": "2020-10-30",
+      "signal": "1d18fc01e9d8fd644265cbd91f38c37a8903fdd3455aba64a32b3d4b4270879b",
+      "timing": "854373a4fcb25f1dc56f8a754136224ba1193f754bf6a00214592611a7f3d91b"
+    },
+    {
+      "date": "2020-11-30",
+      "signal": "f18050f1c9f53f1e5aade8dc4d6e7f91862cf0fc5c1c01cf9620bee4fd14eb7a",
+      "timing": "e1a2d8c34c6d8538f423cfb62de0b5b7ce95e150cab918c14f5a9e9a4c0ca1c2"
+    },
+    {
+      "date": "2020-12-31",
+      "signal": "830eb2d15b4f040e47aa602561dc92d045958836d1ada8482e00213d376fefd9",
+      "timing": "4fee4e2c3daab5cd9762a5ea419797b83d1d22ae13b52db9a8937f80231ee57e"
+    },
+    {
+      "date": "2021-01-29",
+      "signal": "0d1773bb419b5062e80ed938917e286e5237b2e72d5815a8c223fab4b02d179b",
+      "timing": "cd900d59251219af4572181ba2912ca0e958b08fcbbcdbbf7377265bc88372e5"
+    },
+    {
+      "date": "2021-02-26",
+      "signal": "c5c4bdc045eaa325b72cbdddbca936cc840fd7792b83a050af6e18a29288b542",
+      "timing": "980069b5e537cdece90b5fa690f4d7592d16e5cfdc20252661f7cab238c5398d"
+    },
+    {
+      "date": "2021-03-31",
+      "signal": "f8e80d4eaab21a0634c424d69f82965b19c8ef924fae113235d2cabe090ef61d",
+      "timing": "52ede74bbad507ed1c63305111db74dca3457d42120c4d08369af2af6800c344"
+    },
+    {
+      "date": "2021-04-30",
+      "signal": "b24ba236f807a6c1b6dd469c473773d079c6075e229c6a6e1b6162fa0576bd89",
+      "timing": "bbc429ab839681cfd36fe74af55b2dfc95a57f9e2daf9a68af5cb98567f741cf"
+    },
+    {
+      "date": "2021-05-31",
+      "signal": "f75bab1ec7b8f1222465c7c5ccf1779c0499ebf273a73ee22e154fa9e0cbf0e2",
+      "timing": "c3ec919571f7b318267eb4334be2a086af18db1cb713147f67b4b6e4232f4a2f"
+    },
+    {
+      "date": "2021-06-30",
+      "signal": "2637ab032519b4b104d5395704166d903a5db2d592416e8e60fee79ac6ec387d",
+      "timing": "31ebb7e7b30d12cf097196cf719d1beafd2b40d4fff4fc02bc697fa60549b749"
+    },
+    {
+      "date": "2021-07-30",
+      "signal": "6ec63ca75568f622857267533ae85f7dc6cfba15a33858263cb6b3d7a95ddd9f",
+      "timing": "74f2d9192706334c772617353169def08492d77dd40495b0878c7752eadd8008"
+    },
+    {
+      "date": "2021-08-31",
+      "signal": "57d3cf9b2bfa7e34d7b123c331d91e612c630fec19a62c02e7a6b67031457c80",
+      "timing": "e932e0e95fe9793ee92928145b7380cec6277fa2b7608154353564987ff1fd81"
+    },
+    {
+      "date": "2021-09-30",
+      "signal": "427f387d7fd68d106d71f08e9ea8ccd62a7023de11fa8a3d81c49c975cd1aa8a",
+      "timing": "53703040e7398e788f715f7578ea27c13d057414a162d4d77a23bb94ff5e63df"
+    },
+    {
+      "date": "2021-10-29",
+      "signal": "19c829ecd9fda464276cc733414adcd100de331d5998bc61ddfc6af58c6d08db",
+      "timing": "44d71306592ed8e19b609c624565c4e22d1afd64189d479c6494e751773e041f"
+    },
+    {
+      "date": "2021-11-30",
+      "signal": "b1d730cb3cf371a6d4293340a161a5133af1af8311ffa6f61718a0c4b289682b",
+      "timing": "82ae68dda020f0d85ae13ef6c4b0a0440636e1b96868d3be6d78fa789b23c043"
+    },
+    {
+      "date": "2021-12-31",
+      "signal": "767af16f83544f3a0208114e11d7f8abc339797c711abac0aeafd1c0abdb2dbf",
+      "timing": "3db97e3a313d6f060b27bd3ea0c2eeb14070bb33fe7ccb6c5ca098fb1c46cebe"
+    },
+    {
+      "date": "2022-01-28",
+      "signal": "e93bbd7d2314ee9a8f2a264b2bba92b477af85ada5fbe9b7b1ca9caaa35b0795",
+      "timing": "a75703857df0e0a26f9fc92a6610b145a952578f386c682cf484362599759f65"
+    },
+    {
+      "date": "2022-02-28",
+      "signal": "543a493c29274ac8bc53f1423697bc9848ba55ce7c1ce4bbf2131eb8e20d6344",
+      "timing": "764db5529257136dcd5e10a46e1ff143b00db2d6ad138f41ab223b2990e21f8f"
+    },
+    {
+      "date": "2022-03-31",
+      "signal": "5750939624aa104b35a7a24c8bb418a0acd192e34011f11ce1be050e0b17f154",
+      "timing": "127e19ce1ea16a3bed3d02d23e90f9e80f898cb1edaf765f83bf226f5b608ed1"
+    },
+    {
+      "date": "2022-04-29",
+      "signal": "0b57fbc970e642e6668b5eb6f7686232d68ae235ffbaf2b3767c665c72ea18c4",
+      "timing": "f44f9160d1bc5abf8f39c7a28b583516c65ae52086e99fee9b7531af6443c590"
+    },
+    {
+      "date": "2022-05-31",
+      "signal": "62b0fa790290ba2df6d32a70c9bfd7aaed9c2a1c0944ad14c85a251df68efb27",
+      "timing": "44a6f6c70a187d36e5131b21b6a81926b1d42b3420ddb4209ec85527ee85a3a4"
+    },
+    {
+      "date": "2022-06-30",
+      "signal": "9d6477b766bfc5642754daaa8e9f36392dc0854f54452ce2318f3f776fb39089",
+      "timing": "cb1fca8ac0646cbc008e4851ab313a6e8bd510861b5963616a4462e987792fa4"
+    },
+    {
+      "date": "2022-07-29",
+      "signal": "cb981ca255d81af16ddca115f866e19fe4a9e1542df2e3cf4b1c8ea74e6744c5",
+      "timing": "343004a6a6a98cd292c21c1b51c340eaa2155335c0fb8ab3fd10774c258fe831"
+    },
+    {
+      "date": "2022-08-31",
+      "signal": "11df5087cbe7ff41962ab4872b111c0e1a3eb8bc94e3b0f1e629ee6ad13db6cf",
+      "timing": "0fae45d63d9189b2563cdc8f94af62c394837355fb9375e576caa9b7c2a06a7b"
+    },
+    {
+      "date": "2022-09-30",
+      "signal": "154f13fa5d88ca1a863b0c2e164e09f412a2574df91b8c1a71928fbeb95b3719",
+      "timing": "f08fedd51c614ddfe1fa4bf550174876ced73249718c453fa328467dac6423ba"
+    },
+    {
+      "date": "2022-10-31",
+      "signal": "85202db4d0325c022705b862240220adc231d70955d90ca78d732b49d15b889b",
+      "timing": "47dde4165e04707d8565de645efc8d9e80d5203171601083ee9900c9673e1db2"
+    },
+    {
+      "date": "2022-11-30",
+      "signal": "8a04839288799a6396bb96311784f984ce0cdeaa19fb8e2d3549f073b85b7013",
+      "timing": "d566622461e11d738afabf19a7e17cc6d374b233f91ba8c0f1990de9a146b28a"
+    },
+    {
+      "date": "2022-12-30",
+      "signal": "10987087233d1445375b5248e5898e3fb892398808203d24a6467eb700b87423",
+      "timing": "dfe17485b81b1df4b549dfa13e42d05f5f74b0eee3291512c47733297377ce1b"
+    },
+    {
+      "date": "2023-01-31",
+      "signal": "67d0510e10f4323209b004644def07776999c80982eceb218b393e494b0638bf",
+      "timing": "89c3644beeb20a9d031d4f0ca3a66f0eb3b7bfac996413ca1f7628148f871f13"
+    },
+    {
+      "date": "2023-02-28",
+      "signal": "62d7c54adbf07a22f4b3b088c13076291c33e60eb7e1f9442c3c871249226de4",
+      "timing": "e309ecbce44227011685c7197f91ab541e28706c7b6badbb888a8fea82208a5f"
+    },
+    {
+      "date": "2023-03-31",
+      "signal": "922fe83cdb1550e2b1542a70f9b0d7fff008b64c18395de2491a6a33b7cc4724",
+      "timing": "1dcdb738a7dc202b16ea8ba5a3731d3628318aeb7786adcc9f77cacae7616519"
+    },
+    {
+      "date": "2023-04-28",
+      "signal": "ce0b359108737cc48681c84bf884ea70e6cf9cf5a40cdd1e436ac352c083b456",
+      "timing": "7bcc672ac932a306bedd96b456eb9284c26c90469ca943a8cfebbf298bd4ff62"
+    },
+    {
+      "date": "2023-05-31",
+      "signal": "eb8b7704a850ea6c0c9cf91d441a5edb475f26105f468c807b72515fefecc6eb",
+      "timing": "fd3c2eae1338eb60f71e95cf9030ad09c362716fab22e59f078b97b7217dbb5a"
+    },
+    {
+      "date": "2023-06-30",
+      "signal": "0ada107f5131608ccd690cd0c72a45ba01855d584a41f48c5b263277f77b0370",
+      "timing": "89d9d10f2aafd1d3f9c1687a801f53e064c1de7a94017a4c5ef326f40ee00452"
+    },
+    {
+      "date": "2023-07-31",
+      "signal": "7814b314cb7c16c136d65d0949dec504559dd466b096fd6801ae51bb9b5fb02a",
+      "timing": "a7ce5491758e532159672040a78465243bcaa8be1c8e57f4a1eec2dfa0faa58c"
+    },
+    {
+      "date": "2023-08-31",
+      "signal": "44f9cf6c84593779608a6be3a090e5028d814402f15b70e756cd62aac2142291",
+      "timing": "232f70d851f4db87eb42327ec7f6d96225b6af89c77d3bc24e246e8c019362ac"
+    },
+    {
+      "date": "2023-09-28",
+      "signal": "5e5a320fc9dcd54417031c7b76e6b03204466243e74a5130114b8e8cca8cbc4b",
+      "timing": "ca6571be4893635fe4d7d5b2c7b195f18d4ef6454e7ccb054433f0ad51c16346"
+    },
+    {
+      "date": "2023-10-31",
+      "signal": "fa21736906c71a25e75df6b400062079355b5ff6e2e70ca588a80c0e1892d2c3",
+      "timing": "62098d261a7122e4a3e59a2b7fca8e5f0156c9eb82fd6c89809efea92815f250"
+    },
+    {
+      "date": "2023-11-30",
+      "signal": "e15bf1a69ddb2f4372f9d5eb438c12f303fb79496ba8195a3b683834ab131cf1",
+      "timing": "2adf699394cba0394280b2c08e029ce3a9571e5b1a612be952b09f533f85e3a9"
+    },
+    {
+      "date": "2023-12-29",
+      "signal": "0eb3ad9ece639145ba9ff13d70b4b011e8147b773b4e62e2157b7ede3fbb4b92",
+      "timing": "4482407385b7c9e5ac5d7d325a1c9cb857f5250409a6cf39f56c863538e1c5ba"
+    },
+    {
+      "date": "2024-01-31",
+      "signal": "289c4ed8064b4e7caae5eb5da2879f1909f8913c95bf379314622be8f828beda",
+      "timing": "4fc8b663c0bf53a38bf74b91d99be4691fb6b39938ecc247a78cfb28cdcbc135"
+    },
+    {
+      "date": "2024-02-29",
+      "signal": "360a315adbe4b0ecce2a7fa261154e8e78b3a929fe22671a88acdc18ae5853c9",
+      "timing": "fa4c0f281e677c682ebc3d884d8335b1dd9b50d7524286fddf601c3003c81421"
+    },
+    {
+      "date": "2024-03-29",
+      "signal": "226e80e5497f466960e4ca15fdefac93b16c957d1dac351c1b3e12c46e239c05",
+      "timing": "85aad1f156b111457679fec97a6cf72a5e04137de2a8cc0b37c862849c1bfc62"
+    },
+    {
+      "date": "2024-04-30",
+      "signal": "bd115f18af99e9c0f30b0b84bdd3ad73091a0f4315a5bdf46a5637e6829405bf",
+      "timing": "50a7e7efa31e45deca1dad9db5a3e3c28b1e1932a822e495ea8e186c3b3869cb"
+    },
+    {
+      "date": "2024-05-31",
+      "signal": "aa8a496e019359b2f1a1acbdf9f634b278bdfc497c2a906f0758f7e078f41aab",
+      "timing": "4492c7fceeb0f569489c073cc4bc9cf9ace86791e8fa24e83a444214c8c77e89"
+    },
+    {
+      "date": "2024-06-28",
+      "signal": "adec8c78504e9ee23db83990128812ab8a7291cf7f36bd473664d34a525c012b",
+      "timing": "8947f5533cdcc19630f4c17df507585bee6ef30c373c2c6984a602f15f62dcfa"
+    },
+    {
+      "date": "2024-07-31",
+      "signal": "889516ee6b4e3ea519d4f7e527c6360b0f5172fb0b52b8be66e85013497d4369",
+      "timing": "7ffeb7f87c81beab09bf7808df1963e19f572dc4e0c2130c4b9d0ec71a2d8e26"
+    },
+    {
+      "date": "2024-08-30",
+      "signal": "d03d9b45d46d7fedc21f8bf28952bf520101dc1e9601859eccc10083841b6564",
+      "timing": "d9b103cf096f9b3c64a275b47ca022cbe3bc67447714f86f9d25afe64b59b148"
+    },
+    {
+      "date": "2024-09-30",
+      "signal": "a8e0a1f3eb41859b6f0575bf8b8486aa4f55a50dee31d851125e93031e554560",
+      "timing": "7e1bf7d7cd2942e75a6f7957e8908ce78de3f3af41d2fba63e8355b2b46f09bf"
+    },
+    {
+      "date": "2024-10-31",
+      "signal": "3a8bb14c1f2f35e085798538d51045db4728c0171666a037f02eeb1186800e1b",
+      "timing": "3f35fcc83b13146a3ba6c9ae7367811f36abe803f8cead8df140929f902715b6"
+    },
+    {
+      "date": "2024-11-29",
+      "signal": "e66b83fa9f9bbc6f133b63f8b52e78529732ac9cf7ec11a04747df613a914ff3",
+      "timing": "eca9316083cf795b4051b4954584d839f9727995785c1eb382e6865ec934b1a3"
+    },
+    {
+      "date": "2024-12-31",
+      "signal": "e64cf386fcb28402dde66cd2ab91fba6b2ef4105c96d405b43f03b26294f96f8",
+      "timing": "8da97e1fe9dd4b73449f8d99e31ed667ea410a09c5dbd191a2a5e74a003e5cf6"
+    },
+    {
+      "date": "2025-01-27",
+      "signal": "a580f00616e4ffda5f62a142c13bf5f0efdcea8df2befb4b2755f77da7b0a8f9",
+      "timing": "4b48b71c24bf453ea0e8b03da465b61b9fecf8dd13be06a639bcc481e30587e7"
+    },
+    {
+      "date": "2025-02-28",
+      "signal": "a04030a799d4d144ef713d28b189a632ff78d8e9766894a3f1bb4516040c4792",
+      "timing": "5396d7876666ec18169a40d993b92b4212d6efd031ffce2e83a0bfcaf7ddf652"
+    },
+    {
+      "date": "2025-03-31",
+      "signal": "d95a62da1a4c8690d6f22ce4eb55dcc9be513b9a8d18565ca5a8edc5a46dc4bd",
+      "timing": "478ddc6320a6a8dd5233b68c0c19fe4b8bcd11d1882cc73d1833754914dda6fd"
+    },
+    {
+      "date": "2025-04-30",
+      "signal": "ba67ef349db981ac2c96ec20a25252eff66ecd359dc73025cee1bba156a6a087",
+      "timing": "cfb97c58aa8e6773d1186470c11bc2d07fbc1ae4c6174570a1667ede2f34e924"
+    },
+    {
+      "date": "2025-05-30",
+      "signal": "6dbde11db41255271107d3feac3d5ade24ba7a8f2521dd1f56ce57575747f3c4",
+      "timing": "5873aabd1806a2467971c2e348c7237e05ed097e68244c28bde2f5eb0e7938d5"
+    },
+    {
+      "date": "2025-06-30",
+      "signal": "ee5715f27c9aaca9d039be4233b64af2ecc17e98e7e0b98c83e9c8d7ea10ee0f",
+      "timing": "0f87bf823aee589aedb548cf0e9cb708024481076ac561ce655cd481dc72d42f"
+    },
+    {
+      "date": "2025-07-31",
+      "signal": "5c4385669af0410898b7ce9ebd161f45605108deac69ff5d3306ca4bec269967",
+      "timing": "dd8497ed3c4996499620e2a890d2c4da035bca0d4e18f61a04aa706826119e7c"
+    },
+    {
+      "date": "2025-08-29",
+      "signal": "6fe5fe98649ff7c2e2f9fd1ec549ef866d204e883bc4bd30b8863bd62fb69b6b",
+      "timing": "187f7274d9708e2db68bf456359e264ebab17f11a09c7b440001699ef0b0dcee"
+    },
+    {
+      "date": "2025-09-30",
+      "signal": "b5dfb046cdb1e737574b3b3df244179a8aa80e93d0758ea743bbfbd982e17692",
+      "timing": "7d95283fc63867ee214ff0b6d4c7718700ce5b3b2cb31dabc645af9e7e9aeb1d"
+    },
+    {
+      "date": "2025-10-31",
+      "signal": "41568b78323a7660c011c4db279f23a863364e57bfbb938e63ba9bec21ed626f",
+      "timing": "473b5004a25cc0d141422278229a525899df1c4ea91c6c24971fc7cfb8e0b4af"
+    },
+    {
+      "date": "2025-11-28",
+      "signal": "2c63b9a40b0eb262add5e0547a9ab41fa5a9b3d62732056b275cabcaebd000fc",
+      "timing": "6647461102cb3b71fb03bd2a9b44c69b0ee1cca11380c75a72c4d69c7d264981"
+    },
+    {
+      "date": "2025-12-31",
+      "signal": "a590c3ea2aaa16ff43459f705acd410e66be034fa99870d60189c579e8ba321c",
+      "timing": "885c2553dcd7b098e552f174ddcbff009846f24e0df42f324b4b2cb4454e58bd"
+    },
+    {
+      "date": "2026-01-30",
+      "signal": "db18d3a90c65270cc0ca5c7324d31394b9d719859db1d71758c0ad08a150e0a2",
+      "timing": "aaddff223c0d26d4a64b85983f0eb82b1ba9ba159cc2f9dfdae671ca129426d5"
+    },
+    {
+      "date": "2026-02-27",
+      "signal": "71577d632bbebe2317e4b037b02b1c276423b33422586c6553ed0a0466f5978b",
+      "timing": "7cedd92cd6a16412017876feeff2f370c534b63b38d6eccaaf480dadc248055a"
+    },
+    {
+      "date": "2026-03-31",
+      "signal": "9f74a10ceb242638e30db22a55ed7c43d5af5a8e5b4877eebd2ea149d3bebd6d",
+      "timing": "e739651f58532778823d40523cdc4df1bb22b0b0bd5e409e456f6b38f0263fd6"
+    },
+    {
+      "date": "2026-04-30",
+      "signal": "b4b2760d8dfa2c9af2346dcf71a8be710216064411e978bab6d12185f0315928",
+      "timing": "df17589254cfbae2f710cf16c0541740c8510bf9e4e1fbda54d0e5b609976161"
+    },
+    {
+      "date": "2026-05-29",
+      "signal": "2772cb976421da1f479544718e359bc696e3bb838e81798c98221f1443f3959b",
+      "timing": "4cc5c08ea3797be9627b07c34e4926329a85877d000ee10d170b31409dd2951a"
+    },
+    {
+      "date": "2026-06-30",
+      "signal": "1ca8104728beeace24ac42c84e22e2867bbe5f426264f8df98fc4f051639eda3",
+      "timing": "14dbb42abeead40f346ad7bf13c3d03743643576b9cebe56a2070335772c99af"
+    },
+    {
+      "date": "2026-07-31",
+      "signal": "2e3aec5e0bb0351464b268452e1743b03fa2dd3a9aa81549072873239c29f0d3",
+      "timing": "03ac1e22276ba4acd9b3e1ce937e29b27e50ca5132b22eac2f444857b1cda4f4"
+    },
+    {
+      "date": "2026-08-31",
+      "signal": "50b7e2823a51c1b99baee6846fa3fecd5161651725f0789dd8107f4b26db041c",
+      "timing": "ac96518745433d838e008baa0590f821b96f512c10902373240869aa3b4f8ea5"
+    },
+    {
+      "date": "2026-09-30",
+      "signal": "4710748e34bcbad69b1c85d8c8f98bb811e2f48dcda2763354da6cc36e9bb35c",
+      "timing": "a1384be38bca7ad20e8a79290e3f3265a18608b89a02f37e37d79581f9b696cd"
+    },
+    {
+      "date": "2026-10-30",
+      "signal": "63357fa40f96d3015d767325d87639a80fc5c64fef53c69046ecb0c358d2ecee",
+      "timing": "c324cdde377cabd815719ae43936d8ee8c2bbce4cc73c5f96b24dc6ddf54cc02"
+    },
+    {
+      "date": "2026-11-30",
+      "signal": "e08d4a011301dc0573372ef8fe2d75867b49970d477b8a4119cc12157683da75"
+    },
+    {
+      "date": "2026-12-29",
+      "signal": "cd2633cb8456fbaddc7275eb294a934827e82f6ef353e0ee91bddeb643be3bc6"
+    }
+  ]
+}
