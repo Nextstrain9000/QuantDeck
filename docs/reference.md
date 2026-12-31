@@ -88,3 +88,24 @@
 | POST /api/ai/models | 校验连接参数，返回 models 数组。 |
 | POST /api/ai/stream | 输入与问答一致。响应为 NDJSON，每行包含阶段、正文增量、可用的公开摘要、完成或错误。关闭连接可取消上游生成。 |
 | POST /api/ai/device | 限桌面应用自身使用，需要当前启动会话的授权。保存或删除本机加密连接。 |
+
+## 策略验证与定点追踪
+
+`GET /api/lab`、`/api/lab/brief`、`/api/lab/slice/:date` 和 `/api/lab/security/:symbol` 可附加 `?run=reference` 读取随附研究，或传入本地版本的 64 位小写十六进制编号。省略时读取当前研究。跨请求钻取应沿用首次响应的版本，以免更新后混用两个时点。
+
+| 方法与路径 | 含义 |
+| --- | --- |
+| GET /api/lab | 研究版本、时点、完整月份、各对照结果、规则状态和复算记录 |
+| GET /api/lab/brief | 供研究解读的精简摘要 |
+| GET /api/lab/slice/2026-12-29 | 单个信号日的全部截面，日期必须存在于该版本 |
+| GET /api/lab/security/sh600519 | 证券在该版本中的历史记录。样本范围外可能没有记录 |
+| GET /api/lab/status | 当前线程进度、结束结果或错误 |
+| POST /api/lab/update | 开始更新，HTTP 202 仅表示已接收。正在更新时返回已有任务 |
+| POST /api/lab/cancel | 请求安全中止。轮询状态直到任务结束 |
+| GET /api/lab/forward | 现实时间登记的批次和到期结果 |
+| POST /api/lab/forward | 仅接受当前版本的 `{"run":"…"}`。更新中拒绝登记，不能指定过去的日期 |
+| POST /api/change | `type` 为 `pin` 时校验并保存定点追踪。`type` 为 `native` 时管理桌面通知 |
+
+定点追踪传入 `symbol`、当前观察 `date`、`mode`（`entry` 或 `add`）、`window`（10、20 或 60）和 `limit`（正数或 null）。可选估值情景 `assumptions` 或续期标识 `renew`。服务端重新取数并检查，资料变化应刷新后再确认。详见[输入约束](../server/pins.mjs)与[状态变迁](../shared/pin.mjs)。
+
+`GET /api/study/:s` 的 `proof` 字段按资料可得性记录原件、累计利润和滚动复算结果。不要用第三方模型自行补全缺失字段。页面和提醒以同一份[观察身份](../shared/research/snapshot.mjs)匹配标的资料。
