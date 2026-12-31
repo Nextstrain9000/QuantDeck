@@ -33,7 +33,16 @@ const fixture = (t) => {
     quality: { pass: true },
     rows,
   }
-  const packet = { summary, cases: { [summary.asOf]: preview } }
+  const packet = {
+    summary,
+    cases: { [summary.asOf]: preview },
+    verification: {
+      run,
+      asOf: summary.asOf,
+      result: fingerprint('result'),
+      checkId: fingerprint('cutoff'),
+    },
+  }
   const view = () => forwardReport(dir, packet, now)
   return { dir, rows, packet, view, preview }
 }
@@ -75,7 +84,17 @@ test('only the latest complete closed preview can be locked, once per China cale
   assert.equal(view().records[0].lock.value.picks[0].name, '样本0')
   assert.equal(view().records[0].lock.value.peers.length, 300)
   assert.throws(
-    () => lockForward(dir, { ...packet, summary: { ...packet.summary, run: latest } }, latest, now),
+    () =>
+      lockForward(
+        dir,
+        {
+          ...packet,
+          verification: { ...packet.verification, run: latest },
+          summary: { ...packet.summary, run: latest },
+        },
+        latest,
+        now,
+      ),
     /不能替换/,
   )
 })
@@ -147,4 +166,120 @@ test('revisions, unpriced benchmarks and tampering cannot replace an already set
   assert.deepEqual(view().broken, ['2026-12'])
   assert.deepEqual(settle(dir, tape()), ['2026-12'])
   assert.throws(() => lockForward(dir, packet, run, now), /摘要/)
+})
+
+test('a completed batch is rechecked with later vintages, including a net-neutral price revision', (t) => {
+  const { dir, packet, view } = fixture(t)
+  lockForward(dir, packet, run, now)
+  settle(dir, tape())
+  const original = view().records[0].marks
+  const changed = tape(65)
+  const s = changed.stocks.sh600123
+  const rates = Array.from(s.returns)
+  rates[12] = 0.02
+  rates[13] = 1 / 1.02 - 1
+  changed.stocks.sh600123 = { ...s, returns: rates }
+  settle(dir, changed)
+  const { records, aggregate } = view()
+  assert.deepEqual(records[0].marks, original)
+  assert.match(records[0].progress.error, /修订/)
+  assert.deepEqual(
+    records[0].progress.reviews.map((r) => r.h),
+    [20, 60],
+  )
+  assert.deepEqual(records[0].progress.reviews[0].symbols, ['sh600123'])
+  assert.equal(records[0].progress.reviews[0].resultChanged, false)
+  assert.deepEqual(
+    aggregate.map((a) => a.underReview),
+    [0, 1, 1],
+  )
+  assert.deepEqual(
+    aggregate.map((a) => a.count),
+    [1, 1, 1],
+  )
+  settle(dir, tape(66))
+  const clean = view()
+  assert.deepEqual(clean.records[0].marks, original)
+  assert.ok(!clean.records[0].progress.error)
+  assert.deepEqual(
+    clean.aggregate.map((a) => a.underReview),
+    [0, 0, 0],
+  )
+  assert.equal(clean.records[0].progress.lastIssue.reviews.length, 2)
+})
+
+test('original and revised returns remain distinct and later horizons do not mature past a dispute', (t) => {
+  const { dir, packet, view } = fixture(t)
+  lockForward(dir, packet, run, now)
+  settle(dir, tape(7))
+  const original = view().records[0].marks
+  settle(dir, tape(22, 0.006))
+  const { progress, marks } = view().records[0]
+  assert.deepEqual(marks, original)
+  assert.equal(progress.reviews[0].resultChanged, true)
+  assert.ok(progress.reviews[0].recomputed.relative > original[0].value.relative)
+  assert.equal(progress.reviews[0].symbols.length, 20)
+  assert.equal(progress.run, latest)
+  settle(dir, tape(23))
+  assert.equal(view().records[0].marks.length, 2)
+  assert.deepEqual(view().records[0].marks[0], original[0])
+})
+
+test('unverified or mismatched research cannot be registered as forward evidence', (t) => {
+  const { dir, packet, view } = fixture(t)
+  packet.verification = null
+  assert.match(view().reason, /复算/)
+  assert.throws(() => lockForward(dir, packet, run, now), /复算/)
+  packet.verification = { run: latest, asOf: packet.summary.asOf }
+  assert.throws(() => lockForward(dir, packet, run, now), /复算/)
+  assert.equal(view().records.length, 0)
+})
+
+test('old result-only receipts still recheck and a damaged status cannot mask a dispute', (t) => {
+  const { dir, packet, view } = fixture(t)
+  lockForward(dir, packet, run, now)
+  settle(dir, tape(7))
+  const path = join(dir, 'forward', '2026-12.5.json')
+  const { value } = JSON.parse(readFileSync(path, 'utf8'))
+  delete value.inputs
+  writeFileSync(path, JSON.stringify({ value, digest: fingerprint(value) }))
+  settle(dir, tape(22))
+  assert.equal(view().records[0].marks.length, 2)
+  assert.equal(view().records[0].progress.legacy[0], 5)
+  settle(dir, tape(24, 0.006))
+  assert.equal(view().records[0].progress.reviews[0].resultChanged, true)
+  const status = join(dir, 'forward', '2026-12.progress.json')
+  writeFileSync(status, readFileSync(status, 'utf8').replace('修订', '一致'))
+  assert.deepEqual(view().broken, ['2026-12'])
+})
+
+test('a revised start cannot become the new accepted date by retrying it', (t) => {
+  const { dir, packet, view } = fixture(t)
+  lockForward(dir, packet, run, now)
+  settle(dir, tape(4))
+  const old = view().records[0].progress.start
+  const changed = tape(23)
+  changed.dates.splice(1, 1)
+  settle(dir, changed)
+  settle(dir, changed)
+  const { progress, marks } = view().records[0]
+  assert.equal(progress.start, old)
+  assert.match(progress.error, /日历/)
+  assert.equal(marks.length, 0)
+  settle(dir, tape(24))
+  assert.equal(view().records[0].marks.length, 2)
+})
+test('AI reviews keep correction warnings and omit the per-instrument source digests', async (t) => {
+  const { forwardBrief } = await import('../shared/lab/brief.mjs')
+  const { dir, packet, view } = fixture(t)
+  lockForward(dir, packet, run, now)
+  settle(dir, tape(22))
+  settle(dir, tape(23, -0.001))
+  const report = view()
+  const message = forwardBrief(report)
+  assert.equal(message.latest.revisions.length, 2)
+  assert.equal(message.aggregate[1].underReview, 1)
+  assert.ok(message.latest.revisions[1].newExcessPoints < 0)
+  assert.ok(message.latest.settled[1].netPct > 0)
+  assert.ok(!JSON.stringify(message).includes(report.records[0].marks[0].value.inputs.symbols.sh600001))
 })

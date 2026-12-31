@@ -163,7 +163,8 @@ export function describeLab(lab) {
             fmt(x.meanExcessPoints) +
             ' 个百分点，胜出 ' +
             x.wins +
-            ' 批。'
+            ' 批。' +
+            (x.underReview ? '其中 ' + x.underReview + ' 批待复核，汇总保留原值。' : '')
           : '暂无到期批次。'),
     )
     blocks.unshift(
@@ -173,6 +174,16 @@ export function describeLab(lab) {
           ? latest.date + ' 登记的一批' + latest.review + '。' + latest.assessment + '。'
           : '没有登记名单，无法据历史结果推测前瞻表现。',
         ...lines,
+        ...(latest?.revisions || []).map(
+          (r) =>
+            r.days +
+            ' 日复核 · ' +
+            r.changedSeries +
+            ' 条行情变化，' +
+            (r.resultChanged
+              ? '新资料复算相对等权 ' + fmt(r.newExcessPoints) + ' 个百分点。'
+              : '汇总结果未变。'),
+        ),
         ...(f.unverified ? [f.unverified + ' 批校验异常，未纳入汇总。'] : []),
         '以下历史重建独立展示，前瞻结果不会自动放行策略。',
       ].join('\n'),
@@ -259,12 +270,13 @@ export function forwardBrief(report) {
   return {
     id: 'QD-FWD-01',
     design:
-      '用户主动登记，每月最多一批。登记后下一交易日收盘起算，20 日为主，5、60 日为辅助。名单和当时有报价的成分等权均计买入 15 基点，期末按收盘估值。相对等权用百分点。各批可能重叠，未到期没有收益。',
+      '用户主动登记，每月最多一批。登记后下一交易日收盘起算，20 日为主，5、60 日为辅助。名单和当时有报价的成分等权均计买入 15 基点，期末按收盘估值。相对等权用百分点。各批可能重叠，未到期没有收益。汇总保留首次记录，underReview 是其中待复核批次数。必须指出修订差异，不得将其作为已验证证据。',
     count: report.records.length,
     unverified: report.broken.length,
     aggregate: report.aggregate.map((a) => ({
       days: a.h,
       n: a.count,
+      underReview: a.underReview || 0,
       wins: a.wins,
       meanExcessPoints: pct(a.mean, 3),
     })),
@@ -273,6 +285,12 @@ export function forwardBrief(report) {
           date: last.lock.value.day,
           assessment: last.lock.value.verdict,
           review: firstStatus(last),
+          revisions: last.progress?.reviews?.map((r) => ({
+            days: r.h,
+            changedSeries: r.symbols.length,
+            resultChanged: r.resultChanged,
+            newExcessPoints: pct(r.recomputed.relative, 4),
+          })),
           settled: last.marks.map(({ value: r }) => ({
             days: r.h,
             start: r.start,

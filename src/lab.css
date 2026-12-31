@@ -1047,3 +1047,19 @@
 .labCheck p {
   margin: 7px 0;
 }
+.forwardRevision {
+  display: block;
+  background: var(--lab-wash);
+  border: 1px solid color-mix(in srgb, var(--lab-warm) 25%, transparent);
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.forwardRevision > b {
+  color: var(--lab-warm);
+}
+.forwardRevision p:last-child {
+  margin-bottom: 0;
+}
+.forwardRevision details {
+  margin-top: 8px;
+}

@@ -29,10 +29,33 @@ type Mark = {
   unfilled: number
   peerCarried: number
 }
+type Revision = {
+  h: number
+  symbols: string[]
+  resultChanged: boolean
+  eventsChanged: boolean
+  recomputed: {
+    gain: number
+    equal: number
+    relative: number
+    tracker: number
+    index: number
+    start: string
+    stop: string
+  }
+}
 type Batch = {
   lock: Receipt<Locked>
   marks: Receipt<Mark>[]
-  progress?: { asOf: string; elapsed: number; start: string; error?: string }
+  progress?: {
+    asOf: string
+    elapsed: number
+    start: string | null
+    error?: string
+    reviews?: Revision[]
+    lastIssue?: { asOf: string; error: string }
+    legacy?: number[]
+  }
 }
 export type ForwardReport = {
   run: string
@@ -41,7 +64,7 @@ export type ForwardReport = {
   reason: string | null
   broken: string[]
   records: Batch[]
-  aggregate: { h: number; count: number; wins: number; mean: number | null }[]
+  aggregate: { h: number; count: number; wins: number; mean: number | null; underReview?: number }[]
 }
 
 function download(data: ForwardReport) {
@@ -89,10 +112,10 @@ function Track({ batch }: { batch: Batch }) {
           {l.day} {when} 锁定
         </h3>
         <span className="labTag">
-          {marks.length === 3
-            ? '已完成'
-            : progress?.error
-              ? '需要复核'
+          {progress?.error
+            ? '需要复核'
+            : marks.length === 3
+              ? '已完成'
               : progress
                 ? '已观察 ' + Math.min(60, progress.elapsed) + ' 个交易日'
                 : '等待下一个交易日'}
@@ -100,16 +123,24 @@ function Track({ batch }: { batch: Batch }) {
       </div>
       <p>
         名单截至 {l.asOf}，对照池 {l.peers.length} 只。{l.verdict}。
-        {progress && '起算日 ' + progress.start + '，已核对至 ' + progress.asOf + '。'}
+        {progress &&
+          (progress.start ? '起算日 ' + progress.start + '，' : '') + '已核对至 ' + progress.asOf + '。'}
       </p>
       {progress?.error && (
         <div className="labNotice" role="status">
           {progress.error}
         </div>
       )}
+      {!progress?.error && progress?.lastIssue && (
+        <p>此前在 {progress.lastIssue.asOf} 发现差异，当前复算已一致。首次到期的数值保持不变。</p>
+      )}
+      {!!progress?.legacy?.length && (
+        <p>旧版的 {progress.legacy.join('、')} 日记录只核对结果，无法逐只比较当时的行情。</p>
+      )}
       <div className="forwardSteps">
         {[5, 20, 60].map((h) => {
           const m = marks.find((r) => r.value.h === h)?.value
+          const review = progress?.reviews?.find((r) => r.h === h)
           return (
             <div key={h} className={h === 20 ? 'focus' : ''}>
               <div className="labBetween">
@@ -121,9 +152,9 @@ function Track({ batch }: { batch: Batch }) {
               {m ? (
                 <>
                   <strong className={color(m.relative)}>
-                    {short(m.relative)} <small>个百分点</small>
+                    {short(m.relative, review ? 4 : 2)} <small>个百分点</small>
                   </strong>
-                  <small>相比当期成分等权</small>
+                  <small>{review ? '原始记录 · ' : ''}相比当期成分等权</small>
                   <p>
                     名单 {gain(m.gain)} · 等权 {gain(m.equal)}
                     <br />
@@ -135,6 +166,35 @@ function Track({ batch }: { batch: Batch }) {
                   </p>
                   {m.blocked.length > 0 && (
                     <p>{m.blocked.map((b) => b.symbol.slice(2) + ' ' + b.why).join('、')}</p>
+                  )}
+                  {review && (
+                    <div className="labNotice forwardRevision">
+                      <b>新资料复算</b>
+                      <p>
+                        {review.resultChanged
+                          ? '相对等权 ' +
+                            short(review.recomputed.relative, 4) +
+                            ' 个百分点，较原值变化 ' +
+                            short(review.recomputed.relative - m.relative, 4) +
+                            ' 个百分点。'
+                          : '输入有变化，汇总结果未变。'}
+                      </p>
+                      {review.resultChanged && (
+                        <p>
+                          名单 {gain(review.recomputed.gain)} · 等权 {gain(review.recomputed.equal)}
+                          <br />
+                          510300 {gain(review.recomputed.tracker)} · 全收益{' '}
+                          {gain(review.recomputed.index)}
+                        </p>
+                      )}
+                      {review.eventsChanged && <p>换股信息有修订。</p>}
+                      {review.symbols.length > 0 && (
+                        <details>
+                          <summary>{review.symbols.length} 条行情有变化</summary>
+                          <p>{review.symbols.join('、')}</p>
+                        </details>
+                      )}
+                    </div>
                   )}
                 </>
               ) : (
@@ -279,6 +339,9 @@ export function ForwardTest({
       {n > 0 && (
         <>
           <h4>全部 {n} 批 · 各期相对等权</h4>
+          {report.aggregate.some((a) => a.underReview) && (
+            <p className="labNotice">汇总保留首次到期的原值，包含待复核记录。请先检查下方的修订差异。</p>
+          )}
           <div className="forwardSummary">
             {report.aggregate.map((a) => (
               <div key={a.h}>
@@ -287,6 +350,7 @@ export function ForwardTest({
                   {a.count
                     ? '平均 ' + short(a.mean) + ' 个百分点，胜出 ' + a.wins + '/' + a.count + ' 批'
                     : '暂无到期批次'}
+                  {!!a.underReview && ' · 其中 ' + a.underReview + ' 批待复核'}
                 </span>
               </div>
             ))}

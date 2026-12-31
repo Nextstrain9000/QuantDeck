@@ -2,6 +2,7 @@ import { existsSync, linkSync, mkdirSync, readdirSync, unlinkSync, writeFileSync
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { atomic, fingerprint, readObject, validDigest } from './archive.mjs'
+import { inputDigests, checkReceipt, checkedProgress, progressReceipt } from './forward-check.mjs'
 import { ymd } from './market.mjs'
 import { marketCut } from './panel.mjs'
 import { protocol } from '../../shared/lab/protocol.mjs'
@@ -70,6 +71,14 @@ function latest(packet, now) {
     slice.rows.filter((r) => r.hasPrice).length < 300 * protocol.minQuoteCoverage
   )
     return '当前行情、估值或入选数量不足，暂缓锁定'
+  const receipt = packet.verification
+  if (
+    receipt?.run !== run ||
+    receipt.asOf !== asOf ||
+    !validDigest(receipt.result) ||
+    !validDigest(receipt.checkId)
+  )
+    return '本次研究缺少匹配的复算记录，请更新研究后再登记'
   return null
 }
 export function lockForward(dir, packet, run, now = Date.now()) {
@@ -93,6 +102,7 @@ export function lockForward(dir, packet, run, now = Date.now()) {
     asOf,
     cut: slice.cut,
     verdict: verdict.summary,
+    verification: { checkId: packet.verification.checkId, result: packet.verification.result },
     picks,
     peers,
   }
@@ -122,8 +132,8 @@ function readBatch(base, month) {
     marks.push(mark)
   }
   const file = join(base, progressName(month))
-  const progress = existsSync(file) ? readObject(file) : null
-  return { lock, marks, progress: progress?.lock === lock.digest ? progress : null }
+  const progress = checkedProgress(existsSync(file) ? readObject(file) : null, lock)
+  return { lock, marks, progress }
 }
 const weights = (symbols) => Object.fromEntries(symbols.map((s) => [s, 1 / symbols.length]))
 function outcome(tape, start, h, lock) {
@@ -157,17 +167,11 @@ function outcome(tape, start, h, lock) {
     carried: selected.stale,
     peerCarried: pool.stale,
     converted: selected.converted,
+    inputs: inputDigests(tape, start, stop, peers),
   }
-}
-// Revisions smaller than one millionth of a percentage point are rounding noise.
-function consistent(mark, recomputed) {
-  const { measuredAt, run, ...original } = mark.value
-  const normalized = (x) => JSON.stringify(x, (_, v) => (typeof v === 'number' ? +v.toFixed(8) : v))
-  return normalized(original) === normalized(recomputed)
 }
 function settle(base, month, panel, run, now) {
   const { lock, marks, progress } = readBatch(base, month)
-  if (marks.length === followRule.horizons.length) return
   const { day, asOf } = lock.value,
     { dates } = panel,
     last = dates.at(-1)
@@ -176,37 +180,59 @@ function settle(base, month, panel, run, now) {
   const status = {
     lock: lock.digest,
     asOf: last,
-    start: dates[start],
-    elapsed: dates.length - 1 - start,
+    start: marks[0]?.value.start ?? progress?.start ?? null,
+    elapsed: progress?.elapsed ?? 0,
+    run,
+    reviews: [],
+    legacy: marks.filter((m) => !m.value.inputs).map((m) => m.value.h),
+    lastIssue: progress?.lastIssue,
   }
   try {
     if (
       start <= 0 ||
       !dates.includes(asOf) ||
       start - dates.indexOf(asOf) > 2 ||
-      (progress?.start && progress.start !== dates[start])
+      (status.start && status.start !== dates[start])
     )
       throw Error('登记附近的交易日历已变化')
-    if (marks.some((mark) => mark.value.stop > last)) return
-    for (const h of followRule.horizons) {
+    status.start = dates[start]
+    status.elapsed = dates.length - 1 - start
+    if (marks.some((mark) => mark.value.stop > last || mark.value.h > status.elapsed))
+      throw Error('已结算窗口的交易日历不完整')
+    // Validate all existing windows first, even after all three have matured.
+    // An unresolved difference may not silently change a receipt or unlock another horizon.
+    for (const mark of marks) {
+      const revised = checkReceipt(mark, outcome(panel, start, mark.value.h, lock))
+      if (revised) status.reviews.push(revised)
+    }
+    if (status.reviews.length) throw Error('既有窗口数据已修订，保留原值并暂停后续结算')
+    for (const h of followRule.horizons.slice(marks.length)) {
       if (status.elapsed < h) break
       const result = outcome(panel, start, h, lock)
-      const found =
-        marks.find((m) => m.value.h === h) ||
-        once(base, markName(month, h), { ...result, run, measuredAt: new Date(now).toISOString() })
-      if (!consistent(found, result)) throw Error('既有窗口数据已修订，暂停后续结算')
+      const found = once(base, markName(month, h), {
+        ...result,
+        run,
+        measuredAt: new Date(now).toISOString(),
+      })
+      const revised = checkReceipt(found, result)
+      if (revised) {
+        status.reviews.push(revised)
+        throw Error('已保存的结果与当前数据不一致，请复核')
+      }
     }
   } catch (e) {
     status.error = e.code ? '前瞻结果写入失败，请检查存储空间' : e.message
   }
-  atomic(base, progressName(month), JSON.stringify(status))
+  if (status.error) status.lastIssue = { asOf: last, run, error: status.error, reviews: status.reviews }
+  atomic(base, progressName(month), progressReceipt(status))
+  return status.error
 }
 export function settleForward(dir, panel, run, now = Date.now()) {
   const base = folder(dir)
   const issues = []
   for (const month of periods(base)) {
     try {
-      settle(base, month, panel, run, now)
+      if (settle(base, month, panel, run, now)) issues.push(month)
     } catch {
       issues.push(month)
     }
@@ -227,8 +253,15 @@ export function forwardReport(dir, packet, now = Date.now()) {
   }
   const aggregate = followRule.horizons.map((h) => {
     const data = records.flatMap((r) => r.marks.map((m) => m.value).filter((m) => m.h === h))
+    const underReview = records.filter(
+      (r) =>
+        r.marks.some((m) => m.value.h === h) &&
+        r.progress?.error &&
+        (!r.progress.reviews?.length || r.progress.reviews.some((d) => d.h === h)),
+    ).length
     return {
       h,
+      underReview,
       count: data.length,
       mean: data.length ? mean(data.map((m) => m.relative)) : null,
       wins: data.filter((m) => m.relative > 0).length,
