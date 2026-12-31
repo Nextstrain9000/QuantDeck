@@ -1,3 +1,4 @@
+import { describeChange } from './change-brief.mjs'
 import { pct, round } from './stats.mjs'
 export function labBrief(info, record) {
   const check = info.check,
@@ -99,6 +100,7 @@ export function labBrief(info, record) {
 }
 const fmt = (n) => (n == null ? '—' : Number(n).toFixed(2))
 export function describeLab(lab) {
+  if (lab.focus === 'changes' && lab.changes?.row) return describeChange(lab)
   const h = lab.holdout,
     c = h.cumulativePct,
     a = lab.attributionMonthlyPoints,

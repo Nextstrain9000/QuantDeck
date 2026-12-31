@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   FileClock,
+  GitCompareArrows,
   Landmark,
   RefreshCw,
   Sparkles,
@@ -20,6 +21,7 @@ import {
 import { Button, useApp } from './ui'
 import { api, fmt, color, err } from './data'
 import { alternatives } from '../shared/lab/protocol.mjs'
+import { LabChanges, changeQuestion, type ChangeFocus } from './LabChanges'
 import { ForwardTest, type ForwardReport } from './ForwardTest'
 import { forwardBrief, labBrief } from '../shared/lab/brief.mjs'
 import {
@@ -354,13 +356,15 @@ function Method({ info, change }: { info: Lab; change: (key: string) => void }) 
         <h3>证据与复算</h3>
         <select
           aria-label="选择研究版本"
-          value={info.origin === 'reference' ? 'reference' : info.run}
+          value={
+            info.origin === 'reference' && info.run === info.reference?.run ? 'reference' : info.run
+          }
           onChange={(e) => change(e.target.value)}
         >
           <option value="reference">随版本发布的研究</option>
           {info.versions.map((v) => (
             <option key={v.run} value={v.run}>
-              本机 · {v.asOf} · {v.run.slice(0, 8)}
+              {v.created ? '本机' : '内置'} · {v.asOf} · {v.run.slice(0, 8)}
             </option>
           ))}
         </select>
@@ -473,21 +477,23 @@ function Method({ info, change }: { info: Lab; change: (key: string) => void }) 
 }
 
 const tabs = [
-  { name: '本期样本', icon: Landmark },
-  { name: '逐月复盘', icon: FileClock },
-  { name: '收益归因', icon: Activity },
-  { name: '入场对照', icon: Clock3 },
-  { name: '前瞻检验', icon: CalendarCheck },
-  { name: '核验方法', icon: BookOpen },
-]
+  { id: 'preview', name: '本期样本', icon: Landmark },
+  { id: 'changes', name: '换榜归因', icon: GitCompareArrows },
+  { id: 'periods', name: '逐月复盘', icon: FileClock },
+  { id: 'attribution', name: '收益归因', icon: Activity },
+  { id: 'waiting', name: '入场对照', icon: Clock3 },
+  { id: 'forward', name: '前瞻检验', icon: CalendarCheck },
+  { id: 'method', name: '核验方法', icon: BookOpen },
+] as const
 export function Strategy() {
   const { ask, toast } = useApp()
   const [info, load] = useState<Lab>(),
     [slice, show] = useState<Slice>(),
     [job, progress] = useState<Job>()
   const [section, choose] = useState<Span>('check'),
-    [tab, select] = useState(0),
+    [tab, select] = useState<(typeof tabs)[number]['id']>('preview'),
     [date, setDate] = useState('')
+  const [changes, setChanges] = useState<ChangeFocus>()
   const [forward, setForward] = useState<ForwardReport>()
   const [version, setVersion] = useState(''),
     [retry, bump] = useState(0)
@@ -532,7 +538,7 @@ export function Strategy() {
       clearTimeout(timer)
     }
   }, [job?.busy])
-  const wanted = info && (tab === 1 ? date : info.asOf)
+  const wanted = info && (tab === 'periods' ? date : tab === 'changes' ? null : info.asOf)
   useEffect(() => {
     if (!info || !wanted) return
     let live = true
@@ -612,25 +618,32 @@ export function Strategy() {
             </Button>
             <Button
               className="primary"
-              disabled={tab === 4 && !forward}
-              onClick={() =>
+              disabled={
+                (tab === 'forward' && !forward) || (tab === 'changes' && changes?.run !== info.run)
+              }
+              onClick={() => {
+                if (tab === 'changes') {
+                  if (changes?.run === info.run)
+                    ask(changeQuestion(changes.name, changes.symbol), changes.material)
+                  return
+                }
                 ask(
-                  tab === 4
+                  tab === 'forward'
                     ? '前瞻检验已有多少批到期？以登记后 20 日为主，说明与历史重建的区别，不能把尚未到期的结果外推。'
-                    : tab === 3
+                    : tab === 'waiting'
                       ? '等均线确认是否比直接观察更好？用入场对照中的同终点回报、未触发和不确定性解释。'
-                      : tab === 1
+                      : tab === 'periods'
                         ? '复盘所选月份，解释当时的选择、事后反例和需要复核的风险。'
                         : '质量动量是否值得继续跟踪？拆开选股、配置和成本影响，用留后检验与反例回答。',
                   JSON.stringify({
                     lab: {
                       ...labBrief(info, current),
-                      focus: tab === 3 ? 'waiting' : tab === 4 ? 'forward' : undefined,
-                      forward: tab === 4 ? forwardBrief(forward) : undefined,
+                      focus: tab === 'waiting' || tab === 'forward' ? tab : undefined,
+                      forward: tab === 'forward' ? forwardBrief(forward) : undefined,
                     },
                   }),
                 )
-              }
+              }}
             >
               <Sparkles />
               AI 复盘
@@ -648,7 +661,7 @@ export function Strategy() {
           <button
             className="more"
             onClick={() => {
-              select(2)
+              select('attribution')
               document.getElementById('labTabs')?.scrollIntoView({ behavior: 'smooth' })
             }}
           >
@@ -696,28 +709,29 @@ export function Strategy() {
       </div>
       <section className="labCard labLower">
         <div className="labTabs" id="labTabs">
-          {tabs.map(({ name, icon: Icon }, i) => (
-            <button key={name} aria-pressed={tab === i} onClick={() => select(i)}>
+          {tabs.map(({ id, name, icon: Icon }) => (
+            <button key={id} aria-pressed={tab === id} onClick={() => select(id)}>
               <Icon size={16} />
               {name}
             </button>
           ))}
         </div>
-        {tab === 1 && <PeriodPicker info={info} date={date} set={setDate} />}
-        {tab <= 1 &&
+        {tab === 'changes' && <LabChanges key={info.run} info={info} onFocus={setChanges} />}
+        {tab === 'periods' && <PeriodPicker info={info} date={date} set={setDate} />}
+        {(tab === 'preview' || tab === 'periods') &&
           (current ? (
             <Candidates key={current.run + current.date} info={info} slice={current} />
           ) : (
             <div className="labEmpty">{detailError || '正在读取该期依据…'}</div>
           ))}
-        {tab === 2 && <Attribution section={info[section]} info={info} span={section} />}
-        {tab === 3 &&
+        {tab === 'attribution' && <Attribution section={info[section]} info={info} span={section} />}
+        {tab === 'waiting' &&
           (info.waiting ? (
             <WaitingTest data={info.waiting} />
           ) : (
             <p>本次归档不含入场对照，更新研究后可查看。</p>
           ))}
-        {tab === 4 && (
+        {tab === 'forward' && (
           <ForwardTest
             info={info}
             current={current}
@@ -727,7 +741,7 @@ export function Strategy() {
             onReport={setForward}
           />
         )}
-        {tab === 5 && <Method info={info} change={setVersion} />}
+        {tab === 'method' && <Method info={info} change={setVersion} />}
       </section>
     </div>
   )

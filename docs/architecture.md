@@ -71,8 +71,10 @@ node scripts/export-lab.mjs --out data/monthly-check
 
 ```sh
 node scripts/lab.mjs --dir data/lab-v1 --replay 7c24aade568ae94b8d5974896b7751c618f19eab6415baa66ee1acbe694c6345 --audit data/replay.json
-npm run verify:cutoff -- --dir data/lab-v1 --run 7c24aade568ae94b8d5974896b7751c618f19eab6415baa66ee1acbe694c6345 --check docs/validation/cutoff.json
+npm run verify:cutoff -- --dir data/lab-v1 --run 7c24aade568ae94b8d5974896b7751c618f19eab6415baa66ee1acbe694c6345 --check docs/validation/previous-cutoff.json
 ```
+
+两份内置研究的[换榜复算](protocol-changes-01.md#独立重算)不需要原始行情。以上旧批次用 `previous-cutoff.json`，新批次 `1646451abe206246cccc9805a337f9264fdac1a7015b9521b5fa56cde229cd39` 使用 `cutoff.json`。
 
 检验自己的新批次时去掉 `--run` 与 `--check`，用 `--out data/my-cutoff.json` 存到新文件。不要将自己的最新结果直接覆盖公开基线。
 

@@ -102,6 +102,7 @@ export type Lab = {
   levels: { equal: number | null; tracker: number | null }
   dates: string[]
   versions: { run: string; asOf: string; created: string }[]
+  reference?: { run: string; asOf: string }
   source: {
     codes: number
     objects: number

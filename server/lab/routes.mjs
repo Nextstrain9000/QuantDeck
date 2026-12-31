@@ -1,3 +1,4 @@
+import { compareTask } from './change-task.mjs'
 import { labBrief } from '../../shared/lab/brief.mjs'
 import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
@@ -35,6 +36,14 @@ const requestRun = (req) =>
     .optional()
     .parse(req.query.run)
 export function mountLab(app) {
+  app.get('/api/lab/changes', async (req, res) => {
+    const digest = z.string().regex(/^[a-f0-9]{64}$/)
+    const { from, run } = z
+      .object({ from: z.union([z.literal('reference'), z.literal('month'), digest]), run: digest })
+      .strict()
+      .parse(req.query)
+    res.json(await compareTask(from, run))
+  })
   app.get('/api/lab/brief', (req, res) => {
     const info = labInfo(requestRun(req))
     res.json(labBrief(info, loadPacket(info.run).cases[info.asOf]))

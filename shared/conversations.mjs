@@ -91,15 +91,22 @@ export function requestText(question, content, history, quick) {
         item.peer = { count: item.peer.count, limit: '同行不足4家，不能推断估值偏离' }
     }
   }
-  const label = d
-    ? '本轮唯一研究对象为' +
-      (d.symbol.startsWith('f') ? '基金' : '证券') +
-      '「' +
-      identify(d.symbol, d.name) +
+  const subject = obj.lab?.focus === 'changes' ? obj.lab.changes?.row : null
+  const label = subject
+    ? '本轮唯一换榜研究对象为「' +
+      identify(subject.symbol, subject.name) +
       '」（' +
-      d.symbol +
-      '）。这只、该股、它均指该对象。\n'
-    : ''
+      subject.symbol +
+      '）。它和该股均指此证券。以本轮对照日期及数据为准。\n'
+    : d
+      ? '本轮唯一研究对象为' +
+        (d.symbol.startsWith('f') ? '基金' : '证券') +
+        '「' +
+        identify(d.symbol, d.name) +
+        '」（' +
+        d.symbol +
+        '）。这只、该股、它均指该对象。\n'
+      : ''
   if (d) {
     if (relativeMultiple(d)) {
       d.估值对照 = relativeMultiple(d).statement

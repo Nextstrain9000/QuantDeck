@@ -2,7 +2,7 @@
 
 在同一组标的中找出值得进一步研究的候选。打开后即可看分数、历史回报和风险，点击分数能逐项核算。全程无需填写本金。当前版本不连接个人证券账户、不下单。
 
-[下载 0.5.0](https://github.com/Nextstrain9000/QuantDeck/releases/tag/v0.5.0) · [入场研究与样本结果](docs/strategy.md) · [工程结构与研究流程](docs/architecture.md) · [项目进度](docs/progress.md)
+[下载 0.5.0](https://github.com/Nextstrain9000/QuantDeck/releases/tag/v0.5.0) · [入场研究与样本结果](docs/strategy.md) · [换榜归因](docs/protocol-changes-01.md) · [工程结构与研究流程](docs/architecture.md) · [项目进度](docs/progress.md)
 
 ![策略验证](docs/lab-overview.png)
 

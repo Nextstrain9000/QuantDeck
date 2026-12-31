@@ -1,22 +1,24 @@
-import { readVerification } from './verification.mjs'
+import { readVerification, reference, previous } from './verification.mjs'
 import { existsSync, readdirSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { readObject, labDir, validDigest } from './archive.mjs'
 import { adviceGuard, experience, rationale } from '../../shared/lab/dossier.mjs'
 import { protocol } from '../../shared/lab/protocol.mjs'
 
-const builtIn = fileURLToPath(new URL('reference.json.gz', import.meta.url))
+const { run: referenceRun, asOf: referenceDate } = reference.proof
+const { run: previousRun, asOf: previousDate } = previous.proof
 let cache
 export function clearPacketCache() {
   cache = undefined
 }
 export function loadPacket(requested = null, dir = labDir()) {
   const index = join(dir, 'latest.json')
-  const key = requested || (existsSync(index) ? readObject(index).run : 'reference')
+  const active = !requested && existsSync(index) ? readObject(index) : null
+  const key = requested || (active && active.date >= referenceDate ? active.run : 'reference')
   if (!(key === 'reference' || validDigest(key))) throw Error('无效研究版本')
   const local = key !== 'reference' && join(dir, 'runs', key, 'results.json.gz')
-  const path = local && existsSync(local) ? local : builtIn
+  const localResult = !!(local && existsSync(local))
+  const path = localResult ? local : key === previousRun ? previous.path : reference.path
   if (cache?.path !== path) {
     const data = readObject(path)
     if (
@@ -25,7 +27,7 @@ export function loadPacket(requested = null, dir = labDir()) {
       !validDigest(data.summary.run)
     )
       throw Error('策略研究版本不兼容')
-    const source = path === builtIn ? 'reference' : 'local'
+    const source = localResult ? 'local' : 'reference'
     const verification = readVerification({ ...data, source }, dir)
     cache = { path, data, verification }
   }
@@ -33,7 +35,7 @@ export function loadPacket(requested = null, dir = labDir()) {
   return {
     ...cache.data,
     verification: cache.verification,
-    source: path === builtIn ? 'reference' : 'local',
+    source: localResult ? 'local' : 'reference',
   }
 }
 export function outdated(date, now = Date.now()) {
@@ -57,13 +59,17 @@ export function versions(dir = labDir()) {
 }
 export function labInfo(run = null) {
   const { summary, source, cases, verification } = loadPacket(run)
+  const available = versions()
+  if (!available.some((v) => v.run === previousRun))
+    available.push({ run: previousRun, asOf: previousDate, created: '', bundled: true })
   return {
     ...summary,
     origin: source,
     verification,
     stale: outdated(summary.asOf),
     dates: Object.keys(cases),
-    versions: versions(),
+    versions: available,
+    reference: { run: referenceRun, asOf: referenceDate },
   }
 }
 export function securityView(symbol, run = null) {

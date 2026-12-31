@@ -99,6 +99,7 @@
 | GET /api/lab/brief | 供研究解读的精简摘要 |
 | GET /api/lab/slice/2026-12-29 | 单个信号日的全部截面，日期必须存在于该版本 |
 | GET /api/lab/security/sh600519 | 证券在该版本中的历史记录。样本范围外可能没有记录 |
+| GET /api/lab/changes?run=版本编号&from=month | 同版本上月末与本期预览的换榜解释。from 也可用旧研究编号或 reference 跨版复核。两版需要匹配的核验记录及相同规则。独立线程计算，结果含每只股票的交叉评分与修订范围 |
 | GET /api/lab/status | 当前线程进度、结束结果或错误 |
 | POST /api/lab/update | 开始更新，HTTP 202 仅表示已接收。正在更新时返回已有任务 |
 | POST /api/lab/cancel | 请求安全中止。轮询状态直到任务结束 |

@@ -39,6 +39,8 @@
 
 七项条件中有两项失败。双倍摩擦情景落后于等权，且超额区间下界未超过零。策略保留为研究候选，禁止据此直接提示建仓或补仓。不能凭事后找到的某个最好变体解除限制。
 
+在「策略验证 → 换榜归因」比较相邻预览。可将本股与比较池分开更新，检查分数、名次或同组名额发生了什么变化。[对照方法和实例](protocol-changes-01.md)
+
 ## 检验二　等待均线确认是否更好
 
 ![同一批次不同入场条件的对照](lab-wait.png)
@@ -67,4 +69,4 @@
 
 ## 复核这些数字
 
-参考研究截至 2026-12-29。[逐月策略](validation/strategy-months.csv)和[入场对照](validation/entry-months.csv)中，`_pct` 为百分比，`_pp` 为百分点，`check` 是历史检验段，`entry` 和 `add` 分开记录。月末预览未计入未成熟回报。可再核对[逐期校验记录](validation/cutoff.json)和[复现步骤](architecture.md)。历史后段仍然是已发生的行情，数据源可能事后修订，均不构成未来表现承诺。
+参考研究截至 2026-12-29。[逐月策略](validation/strategy-months.csv)和[入场对照](validation/entry-months.csv)中，`_pct` 为百分比，`_pp` 为百分点，`check` 是历史检验段，`entry` 和 `add` 分开记录。月末预览未计入未成熟回报。可再核对[逐期校验记录](validation/previous-cutoff.json)和[复现步骤](architecture.md)。历史后段仍然是已发生的行情，数据源可能事后修订，均不构成未来表现承诺。

@@ -3,7 +3,11 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { fingerprint, labDir, readObject, validDigest } from './archive.mjs'
 
-const bundled = fileURLToPath(new URL('reference-check.json', import.meta.url))
+const publicPackets = ['reference', 'previous'].map((key) => {
+  const proof = readObject(fileURLToPath(new URL(key + '-check.json', import.meta.url)))
+  return { key, proof, path: fileURLToPath(new URL(key + '.json.gz', import.meta.url)) }
+})
+export const [reference, previous] = publicPackets
 // The same run can be rebuilt locally. Generation time and a failed refresh
 // of an unrelated fund benchmark must not change the stock research identity.
 export function resultId({ summary, cases }) {
@@ -54,8 +58,10 @@ export function readVerification(packet, dir = labDir()) {
   if (!validDigest(summary.run)) throw Error('研究版本异常')
   const local = join(dir, 'runs', summary.run, 'verification.json')
   const available = packet.source !== 'reference' && existsSync(local)
-  const receipt = readObject(available ? local : bundled)
-  if (!available && receipt.run !== summary.run) return null
+  const receipt = available
+    ? readObject(local)
+    : publicPackets.find((p) => p.proof.run === summary.run)?.proof
+  if (!available && !receipt) return null
   if (
     receipt.version !== 1 ||
     receipt.run !== summary.run ||

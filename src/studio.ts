@@ -106,6 +106,15 @@ export const topicFor = (symbol: string, name = ''): Topic => ({
 })
 function sourceTopic(input: string) {
   const a = JSON.parse(input || '{}')
+  if (a.lab?.focus === 'changes' && a.lab.changes?.row) {
+    const comparison = a.lab.changes,
+      row = comparison.row
+    return {
+      id: ['lab', 'changes', row.symbol, comparison.before, comparison.after, a.viewKey || ''].join(':'),
+      title: '换榜 · ' + identify(row.symbol, row.name),
+      symbol: row.symbol,
+    }
+  }
   if (a.lab)
     return {
       id:
@@ -247,7 +256,15 @@ export function useStudio(
             .filter(Boolean)
             .slice(0, 16),
         })
-      const source = !attach ? '' : raw || (r.symbol ? JSON.stringify({ target: r.symbol }) : undefined)
+      const keepComparison =
+        r.id.startsWith('lab:changes:') &&
+        r.context &&
+        JSON.parse(r.context).lab?.focus === 'changes' &&
+        !/建仓|入场|补仓|加仓|风险复核|财报核验|定点追踪/.test(message)
+      const source = !attach
+        ? ''
+        : raw ||
+          (keepComparison ? r.context : r.symbol ? JSON.stringify({ target: r.symbol }) : undefined)
       let content = await cancellable(
         buildContext(message, source, base, attach && !raw ? r.context || '' : ''),
         ctrl.signal,
@@ -255,7 +272,8 @@ export function useStudio(
       ctrl.signal.throwIfAborted()
       const ev = JSON.parse(content || '{}'),
         d: Dossier | undefined = ev.dossier
-      if (attach && r.symbol && d?.symbol !== r.symbol) throw Error('未能核对当前标的，已停止提交。')
+      const subject = ev.lab?.focus === 'changes' ? ev.lab.changes?.row?.symbol : d?.symbol
+      if (attach && r.symbol && subject !== r.symbol) throw Error('未能核对当前标的，已停止提交。')
       if (attach) r.context = content
       if (d) {
         if (r.symbol && !r.id.startsWith('event:')) r.title = identify(d.symbol, d.name)
@@ -296,7 +314,9 @@ export function useStudio(
         content = material
       } else if (ev.lab) {
         output.label =
-          (ev.lab.forward?.id || (ev.lab.focus === 'waiting' && ev.lab.waiting?.id) || ev.lab.rule) +
+          (ev.lab.changes?.row
+            ? identify(ev.lab.changes.row.symbol, ev.lab.changes.row.name) + ' · 换榜'
+            : ev.lab.forward?.id || (ev.lab.focus === 'waiting' && ev.lab.waiting?.id) || ev.lab.rule) +
           ' · ' +
           ev.lab.status
         output.basis = [ev.lab.forward?.design, ev.lab.design, ev.lab.limits].filter(Boolean).join('\n')

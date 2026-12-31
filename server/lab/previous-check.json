@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "run": "7c24aade568ae94b8d5974896b7751c618f19eab6415baa66ee1acbe694c6345",
+  "asOf": "2026-12-29",
+  "months": 97,
+  "observed": 29100,
+  "eligible": 25065,
+  "waitingMonths": 95,
+  "pairs": 28412,
+  "skipped": 88,
+  "entry": 2932,
+  "add": 3060,
+  "checkId": "1169cd303d03a2a273c3da0fd0f8035869af5f6a0771a7a56c24a33da16c177e",
+  "result": "13159e8fdf3cec673d039fbfc84561dce5340a7234ceb391c6bcda9427c004ff"
+}

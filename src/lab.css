@@ -1063,3 +1063,355 @@
 .forwardRevision details {
   margin-top: 8px;
 }
+
+.labChanges {
+  min-width: 0;
+}
+.labChanges h3,
+.labChanges h4 {
+  margin: 0;
+}
+.labChanges select {
+  max-width: 100%;
+  min-width: 0;
+}
+.labChanges .labButtons {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.labChanges .labEmpty {
+  min-height: 140px;
+}
+.revisionStatus {
+  margin: 12px 0 17px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  padding: 12px 15px;
+  border-radius: 11px;
+  overflow-wrap: anywhere;
+}
+.revisionStatus.changed,
+.revisionStatus.incomplete {
+  background: var(--lab-wash);
+}
+.revisionStatus summary,
+.moveInputs summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 13px;
+  line-height: 1.7;
+  font-weight: 550;
+}
+.revisionStatus.changed summary,
+.revisionStatus.incomplete summary {
+  color: var(--lab-warm);
+}
+.revisionStatus h4 {
+  font-size: 13px;
+  margin-top: 14px;
+}
+.moveDetail {
+  display: grid;
+  grid-template-columns: minmax(190px, 23%) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.moveLead {
+  margin: 12px 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.moveDetail.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.moveDetail.single .moveList {
+  display: none;
+}
+.moveCard {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  min-width: 0;
+  padding: 17px 20px;
+}
+.moveList {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  max-height: 362px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.moveList button {
+  padding: 11px 12px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 13px;
+  min-width: 0;
+}
+.moveList button:hover {
+  background: var(--hover);
+}
+.moveList button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--soft);
+}
+.moveList button small {
+  display: block;
+  font-size: 11px;
+  margin-top: 4px;
+  color: var(--second);
+}
+.moveList button b {
+  font-weight: 580;
+}
+.moveList button span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.moveTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+}
+.moveTitle:hover {
+  color: var(--blue);
+}
+.moveTitle span,
+.moveTitle svg {
+  font-size: 12px;
+  color: var(--second);
+}
+.moveMatrix {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+.moveMatrix > div {
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.moveMatrix > div:last-child {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 30%, transparent);
+  color: var(--blue);
+}
+.moveMatrix b {
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.moveMatrix b span,
+.moveMatrix small {
+  font-size: 11.5px;
+  color: var(--second);
+  font-weight: 450;
+}
+.moveExplanation {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.moveExplanation h4 {
+  font-size: 13px;
+  margin: 5px 0 12px;
+}
+.moveExplanation p {
+  font-size: 12px;
+  margin-bottom: 0;
+}
+.moveNumbers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.moveNumbers span {
+  color: var(--second);
+  font-size: 12px;
+}
+.moveNumbers b {
+  font-weight: 580;
+  color: var(--text);
+}
+.moveBar {
+  display: grid;
+  grid-template-columns: 78px 1fr 55px;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  color: var(--second);
+  font-size: 12px;
+}
+.moveBar b {
+  text-align: right;
+  font-weight: 550;
+  color: var(--text);
+}
+.moveBar i {
+  width: 100%;
+  display: block;
+  position: relative;
+  background: var(--hover);
+  height: 7px;
+  border-radius: 5px;
+}
+.moveBar i:before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: 1px;
+  height: 11px;
+  background: var(--line);
+}
+.moveBar em {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--blue);
+}
+.moveBar em[data-minus='true'] {
+  left: auto;
+  right: 50%;
+  background: var(--lab-orange);
+}
+.moveInputs {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+}
+.moveInputs > div {
+  display: grid;
+  grid-template-columns: minmax(60px, 1.5fr) minmax(0, 1fr) 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 6px 0;
+}
+.moveInputs svg,
+.moveInputs > div span {
+  color: var(--second);
+}
+.moveInputs b {
+  text-align: right;
+  font-weight: 540;
+}
+.moveActions {
+  margin-top: 12px;
+}
+.moveActions p {
+  flex: 1 1 240px;
+}
+@container lab (max-width:875px) {
+  .labTabs {
+    gap: 17px;
+  }
+  .moveMatrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .moveExplanation {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+@container lab (max-width:710px) {
+  .labTabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 6px;
+  }
+  .labTabs button {
+    font-size: 12.5px;
+  }
+  .labTabs button svg {
+    display: none;
+  }
+  .moveDetail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .moveList {
+    display: flex;
+    overflow: auto;
+    scrollbar-width: thin;
+    max-height: none;
+  }
+  .moveList button {
+    display: grid;
+    gap: 4px;
+    flex: none;
+    min-width: 102px;
+    padding: 9px 14px;
+  }
+  .moveList button small {
+    display: none;
+  }
+  .moveList button span:last-child {
+    font-size: 11px;
+  }
+  .labChanges .labSwitch {
+    max-width: 100%;
+  }
+  .moveMatrix {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container lab (max-width:540px) {
+  .moveMatrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .moveCard {
+    padding: 12px;
+  }
+  .moveMatrix > div {
+    padding: 10px;
+  }
+  .moveMatrix b {
+    font-size: 18px;
+  }
+  .labChanges .labButtons {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .labChanges .labButtons select {
+    flex: 1 1 130px;
+    max-width: 100%;
+  }
+  .labChanges .labSwitch {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
+    gap: 4px;
+  }
+  .labChanges .labSwitch button {
+    justify-content: center;
+    padding: 7px 2px;
+  }
+  .labChanges .labPicker label,
+  .labChanges .labPicker input[type='search'] {
+    width: 100%;
+  }
+  .moveInputs > div {
+    gap: 3px;
+  }
+  .moveTitle {
+    font-size: 14px;
+  }
+}
